@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, interactive-widget=resizes-content">
+    <title>@@TITLE@@</title>
+    <meta name="theme-color" content="#10182c">
+    <link rel="icon" type="image/png" href="data:image/png;base64,@@ICON@@">
+    <style>
+        html, body {
+            margin: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background: #10182c;
+            color: #fff4db;
+            font-family: system-ui, sans-serif;
+        }
+        #canvas {
+            display: block;
+            outline: none;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #replay-code {
+            color: #fff4db; background: #15223b; border: 2px solid #bd955c;
+            width: min(500px, 82vw); padding: 16px;
+        }
+        #replay-code::backdrop { background: #060d16d9 }
+        #replay-code textarea {
+            display: block; width: 100%; box-sizing: border-box; height: min(94px, 30vh);
+            margin: 12px 0; padding: 8px; background: #091428; border: 1px solid #536687;
+            font-size: 16px; color: #fff4db; resize: none; -webkit-user-select: text;
+        }
+        #replay-code button {
+            font: bold 16px system-ui; width: 49%; height: 44px;
+            background: #263859; color: #fff4db; border: 1px solid #bd955c;
+        }
+        #replay-code button:last-child { background: #ffcf68; color: #091428; float: right }
+        #privacy {
+            color: #fff4db; background: #15223b; border: 2px solid #bd955c;
+            width: min(680px, 90vw); height: min(84vh, 680px); max-height: 84vh;
+            padding: 14px 20px; box-sizing: border-box; border-radius: 8px;
+        }
+        #privacy[open] { display: flex; flex-direction: column }
+        #privacy::backdrop { background: #060d16d9 }
+        #privacy .privacy-head {
+            display: flex; align-items: baseline; justify-content: space-between;
+            flex: 0 0 auto; margin-bottom: 8px; gap: 12px;
+        }
+        #privacy h2 { margin: 0; font-size: 18px; color: #ffcf68 }
+        #privacy .privacy-tip { font-size: 12px; color: #8fa3c8 }
+        #privacy article {
+            flex: 1 1 auto; min-height: 0; overflow-y: auto; box-sizing: border-box;
+            margin: 0; padding: 4px 14px 10px; border: 1px solid #344767; border-radius: 4px;
+            background: #0f1b30; font-size: 13px; line-height: 1.7; outline: none;
+            -webkit-user-select: text; user-select: text;
+        }
+        #privacy article p { margin: 6px 0 }
+        #privacy article h3 { margin: 12px 0 6px; font-size: 15px; color: #ffcf68 }
+        #privacy article ul { margin: 6px 0; padding-left: 20px }
+        #privacy article li { margin: 3px 0 }
+        #metrics-choice:not([hidden]) {
+            display: flex; gap: 8px; align-items: center; min-height: 44px;
+            padding: 0 4px; cursor: pointer; color: #ffcf68;
+        }
+        #metrics-choice input { width: 20px; height: 20px; accent-color: #ffcf68 }
+        #privacy article strong { color: #ffe2a8 }
+        #privacy article .tw { overflow-x: auto }
+        #privacy article table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px }
+        #privacy article th, #privacy article td {
+            border: 1px solid #344767; padding: 6px 8px;
+            text-align: left; vertical-align: top; word-break: break-word;
+        }
+        #privacy article th { background: #1d2f4d; color: #ffcf68 }
+        #privacy > button {
+            flex: 0 0 auto; font: bold 15px system-ui; width: 100%; height: 44px;
+            margin-top: 10px; border-radius: 4px;
+            background: #ffcf68; color: #091428; border: 1px solid #bd955c;
+        }
+        #licenses {
+            color: #fff4db; background: #15223b; border: 2px solid #bd955c;
+            width: min(680px, 90vw); height: min(84vh, 680px); max-height: 84vh;
+            padding: 14px 20px; box-sizing: border-box; border-radius: 8px;
+        }
+        #licenses[open] { display: flex; flex-direction: column }
+        #licenses::backdrop { background: #060d16d9 }
+        #licenses .privacy-head {
+            display: flex; align-items: baseline; justify-content: space-between;
+            flex: 0 0 auto; margin-bottom: 8px; gap: 12px;
+        }
+        #licenses h2 { margin: 0; font-size: 18px; color: #ffcf68 }
+        #licenses .privacy-tip { font-size: 12px; color: #8fa3c8 }
+        #licenses article {
+            flex: 1 1 auto; min-height: 0; overflow-y: auto; box-sizing: border-box;
+            margin: 0; padding: 8px 14px; border: 1px solid #344767; border-radius: 4px;
+            background: #0f1b30; font-size: 13px; line-height: 1.65; outline: none;
+            -webkit-user-select: text; user-select: text;
+        }
+        #licenses .studio-credit {
+            display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+            gap: 4px 9px; margin: 5px 0 17px; color: #ffcf68;
+        }
+        #licenses .studio-credit img { width: 30px; height: 30px }
+        #licenses .studio-credit strong { font-size: 21px; letter-spacing: .03em }
+        #licenses .studio-credit span { flex-basis: 100%; color: #8fa3c8; font-size: 12px; text-align: center }
+        #licenses pre {
+            margin: 0; font-family: inherit; white-space: pre-wrap; word-break: break-word;
+        }
+        #licenses > button {
+            flex: 0 0 auto; font: bold 15px system-ui; width: 100%; height: 44px;
+            margin-top: 10px; border-radius: 4px;
+            background: #ffcf68; color: #091428; border: 1px solid #bd955c;
+        }
+        .age { font-size: 12px; color: #8fa3c8; letter-spacing: .08em }
+        #status, #rotate {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            gap: 14px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #10182c;
+            text-align: center;
+        }
+        #status {
+            display: flex;
+            gap: clamp(8px, 3.5vh, 16px);
+            background: radial-gradient(ellipse at 50% 40%, #1c3152, #10182c 65%);
+        }
+        #status h1 { margin: 0; width: min(88vw, 145vh, 768px) }
+        #status img { display: block; width: 100%; height: auto }
+        #rotate { display: none }
+        #rotate h2 {
+            margin: 0;
+            color: #ffcf68;
+            font-size: 26px;
+            letter-spacing: .16em;
+        }
+        #status p, #rotate p { margin: 0; font-size: 15px }
+        #status-progress {
+            appearance: none;
+            width: min(58vw, 72vh, 320px);
+            height: 12px;
+            padding: 2px;
+            background: #0b1120;
+            border: 1px solid #bd955c;
+            accent-color: #ffcf68;
+        }
+        #status-progress::-webkit-progress-bar { background: transparent }
+        #status-progress::-webkit-progress-value { background: #ffcf68 }
+        #status-progress::-moz-progress-bar { background: #ffcf68 }
+        #status-progress:indeterminate {
+            background: linear-gradient(90deg, #ab7941, #ffdf85, #ab7941) center / 32% 6px no-repeat #0b1120;
+        }
+        @media (prefers-reduced-motion: no-preference) {
+            #status-progress:indeterminate { animation: loading 1.4s ease-in-out infinite alternate }
+        }
+        @keyframes loading { from { background-position: 1% center } to { background-position: 99% center } }
+        @media (orientation: portrait) {
+            #rotate { display: flex; z-index: 2 }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas">请用支持 WebGL 2 的浏览器打开。</canvas>
+    <noscript>请启用 JavaScript 后刷新。</noscript>
+    <div id="rotate">
+        <svg viewBox="0 0 32 24" width="96" shape-rendering="crispEdges" aria-hidden="true">
+            <path fill="#70e8ce" d="M5 5h3V3h4V2h7v1h4v2h2V2h2v7h-7V7h4V6h-2V5h-4V4h-6v1H9v2H5z"/>
+            <path fill="#ffcf68" fill-rule="evenodd" d="M2 10h28v13H2zM4 12v9h24v-9z"/>
+            <path fill="#bd955c" d="M25 15h1v3h-1z"/>
+        </svg>
+        <h2>@@TITLE@@</h2>
+        <p>请关闭竖屏锁定，横握手机开始游戏</p>
+    </div>
+    <div id="status" role="status">
+        <h1><img src="data:image/png;base64,@@BOOTLOGO@@" width="768" height="236" alt="@@TITLE@@"></h1>
+        <p id="message">正在载入战场…</p>
+        <progress id="status-progress" aria-label="载入进度"></progress>
+        <p class="age">适龄提示 12+  ·  隐私政策与个人信息保护见游戏内启动页</p>
+    </div>
+<dialog id="replay-code" aria-labelledby="replay-note">
+    <strong id="replay-note"></strong>
+    <textarea maxlength="8193" aria-label="回放码" autocomplete="off" spellcheck="false" autocapitalize="none"></textarea>
+    <button type="button">关闭</button><button type="button"></button>
+</dialog>
+<dialog id="privacy" aria-labelledby="privacy-title">
+    <div class="privacy-head">
+        <h2 id="privacy-title">隐私政策</h2>
+        <span class="privacy-tip">滑动阅读全文</span>
+    </div>
+    <article>
+        <label id="metrics-choice" hidden>
+            <input type="checkbox">
+            <span>允许发送使用及性能统计（可选）</span>
+        </label>
+        <p id="metrics-status" role="status" hidden></p>
+        @@PRIVACY@@
+    </article>
+    <button type="button">我已阅读</button>
+</dialog>
+<dialog id="licenses" aria-labelledby="licenses-title">
+    <div class="privacy-head">
+        <h2 id="licenses-title">制作名单与许可</h2>
+        <span class="privacy-tip">上下滑动阅读</span>
+    </div>
+    <article>
+        <div class="studio-credit">
+            <img src="data:image/svg+xml;base64,@@STUDIOMARK@@" width="32" height="32" alt="">
+            <strong>Link-稚子工作室</strong>
+            <span>开发与制作</span>
+        </div>
+        <pre>@@LICENSES@@</pre>
+    </article>
+    <button type="button">我已阅读</button>
+</dialog>
+@@LOBBY@@
+<script id="gameWasm" type="application/octet-stream">@@WASM@@</script>
+<script id="gamePck" type="application/octet-stream">@@PCK@@</script>
+<script>@@PAKO@@</script>
+<script>
+async function readGameAsset(file){
+    const wasm=file==="index.wasm";
+    if(!wasm&&file!=="index.pck")throw new Error("Missing offline asset: "+file);
+    const node=document.getElementById(wasm?"gameWasm":"gamePck");
+    const raw=atob(node.textContent);
+    const bytes=new Uint8Array(raw.length);
+    for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+    const headers={"Content-Type":wasm?"application/wasm":"application/octet-stream"};
+    if(!wasm)return new Response(bytes,{headers});
+    if(typeof DecompressionStream!=="undefined"){
+        const stream=new Response(bytes).body.pipeThrough(new DecompressionStream("gzip"));
+        return new Response(stream,{headers});
+    }
+    return new Response(pako.ungzip(bytes),{headers});
+}
+
+@@LOADER@@
+</script>
+		<script>
+const GODOT_CONFIG = @@CONFIG@@;
+
+// Single-threaded web build. The battle service is opened only on request.
+@@VERSUS@@
+@@ANALYTICS@@
+@@LEADERBOARD@@
+@@CAREERCLOUD@@
+@@SUPPORT@@
+// The browser clocks music independently of simulation and rendering.
+// Only HTTP LAN and browsers without AudioWorklet also need PCM effects here.
+window.LzqjSound = (() => {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    const navigator = window.navigator || {};
+    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent || "")
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    // Avoid per-effect native sample nodes and position worklets on iOS WebContent.
+    const fallback = appleMobile || !window.isSecureContext || !window.AudioWorkletNode || !Context || !("audioWorklet" in Context.prototype);
+    if (fallback) GODOT_CONFIG.args = [...(GODOT_CONFIG.args || []), "--audio-driver", "Dummy"];
+
+    function setting(name, initial = false) {
+        try {
+            const value = localStorage.getItem(name);
+            return value === null ? initial : value === "1";
+        } catch { return initial; }
+    }
+    let muted = setting("lzqj.public.sound.muted");
+    let cinematic = setting("lzqj.public.cinematic");
+    let musicEnabled = setting("lzqj.public.sound.music", true);
+    let effectsEnabled = setting("lzqj.public.sound.effects", true);
+    let context, musicBus, requested, playing;
+    let resumePending = false, resumeTimer = null, resumeAttempts = 0;
+    const samples = new Map();
+    const voices = new Set();
+
+    function bytes(encoded) {
+        const raw = atob(encoded);
+        const data = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+        return data.buffer;
+    }
+
+    function stopVoice(source) {
+        voices.delete(source);
+        source.onended = null;
+        try { source.stop(); } catch { /* The source may already have ended. */ }
+        source.disconnect();
+    }
+
+    function effect(key, pcm, pitch = 1) {
+        if (!fallback || !Context) return;
+        // Godot only sends each PCM payload once, possibly before audio unlocks.
+        if (pcm) samples.set(key, pcm);
+        if (!context || context.state !== "running" || document.hidden || muted || !effectsEnabled) return;
+        let buffer = samples.get(key);
+        if (!buffer) return;
+        if (typeof buffer === "string") {
+            const data = new DataView(bytes(buffer));
+            buffer = context.createBuffer(1, data.byteLength / 2, 24000);
+            const channel = buffer.getChannelData(0);
+            for (let i = 0; i < channel.length; i++) channel[i] = data.getInt16(2 * i, true) / 32768;
+            samples.set(key, buffer);
+        }
+        if (voices.size >= 8) stopVoice(voices.values().next().value);
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.playbackRate.value = pitch;
+        source.connect(context.destination);
+        source.onended = () => {
+            voices.delete(source);
+            source.onended = null;
+            source.disconnect();
+        };
+        voices.add(source);
+        source.start();
+    }
+
+    function retire(fade) {
+        if (!playing) return;
+        const {source, gain} = playing;
+        playing = null;
+        const now = context.currentTime;
+        let cleaned = false;
+        const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            source.onended = null;
+            source.disconnect();
+            gain.disconnect();
+        };
+        source.onended = cleanup;
+        try {
+            if (fade && context.state === "running") gain.gain.setTargetAtTime(0, now, 0.035);
+            source.stop(now + (fade && context.state === "running" ? 0.18 : 0));
+            // Suspended clocks never reach a delayed stop or dispatch ended.
+            if (context.state !== "running") cleanup();
+        } catch { cleanup(); }
+    }
+
+    async function syncMusic() {
+        const track = requested;
+        if (!context || !track || document.hidden || muted || !musicEnabled) return;
+        if (track.encoded) {
+            const data = track.encoded;
+            track.encoded = "";
+            try {
+                track.buffer = await context.decodeAudioData(bytes(data));
+            } catch {
+                if (track === requested) {
+                    track.encoded = data;
+                    retire(true);
+                }
+                return;
+            }
+            // Decoding may finish after a stop, a new song, or a settings change.
+            if (track !== requested || document.hidden || muted || !musicEnabled) return;
+        }
+        if (!track.buffer) return;
+        if (playing !== track) {
+            retire(true);
+            const source = context.createBufferSource();
+            const gain = context.createGain();
+            source.buffer = track.buffer;
+            source.loop = true;
+            source.playbackRate.value = 1;
+            gain.gain.value = 0;
+            source.connect(gain);
+            gain.connect(musicBus);
+            source.onended = () => {
+                source.onended = null;
+                source.disconnect();
+                gain.disconnect();
+                if (playing === track) {
+                    playing = null;
+                    if (!document.hidden) syncMusic();
+                }
+            };
+            source.start();
+            playing = Object.assign(track, {source, gain});
+        }
+        track.gain.gain.setTargetAtTime(track.volume, context.currentTime, 0.04);
+    }
+
+    function music(key, encoded, volume) {
+        if (!Context) return;
+        if (!key) {
+            requested = null;
+            retire(false);
+            return;
+        }
+        if (requested?.key !== key) requested = {key, encoded};
+        requested.volume = volume;
+        syncMusic();
+    }
+
+    function updateOutput() {
+        if (!context) return;
+        if (muted || !effectsEnabled || document.hidden) voices.forEach(stopVoice);
+        musicBus.gain.value = muted || !musicEnabled || document.hidden ? 0 : 1;
+        syncMusic();
+    }
+
+    function cancelRecovery() {
+        if (resumeTimer !== null) clearTimeout(resumeTimer);
+        resumeTimer = null;
+    }
+
+    function recover(reset = false) {
+        if (!context || document.hidden || context.state === "closed") return;
+        if (reset) {
+            resumeAttempts = 0;
+            cancelRecovery();
+        }
+        if (context.state === "running") {
+            resumeAttempts = 0;
+            cancelRecovery();
+            syncMusic();
+            return;
+        }
+        if (resumeTimer !== null || resumeAttempts >= 6) return;
+        const delays = [0, 80, 160, 320, 640, 1280];
+        const delay = delays[resumeAttempts++];
+        resumeTimer = setTimeout(() => {
+            resumeTimer = null;
+            unlock();
+        }, delay);
+    }
+
+    function unlock(manual = false) {
+        if (document.hidden) return;
+        if (manual) {
+            resumeAttempts = 0;
+            cancelRecovery();
+        }
+        try {
+            if (!context || context.state === "closed") {
+                playing = null;
+                voices.clear();
+                context = new Context();
+                musicBus = context.createGain();
+                musicBus.connect(context.destination);
+                context.onstatechange = () => {
+                    if (context.state === "running") resumePending = false;
+                    if (!document.hidden) recover();
+                };
+                updateOutput();
+            }
+            if (context.state !== "running" && !resumePending) {
+                resumePending = true;
+                Promise.resolve(context.resume()).catch(() => {}).finally(() => {
+                    resumePending = false;
+                    if (!document.hidden) recover();
+                });
+            }
+            recover();
+        } catch {
+            resumePending = false;
+            recover();
+        }
+    }
+    if (Context) {
+        for (const event of ["pointerdown", "pointerup", "touchend", "keydown"]) {
+            window.addEventListener(event, () => unlock(true), {capture: true, passive: true});
+        }
+        document.addEventListener("visibilitychange", () => {
+            if (!context) return;
+            if (document.hidden) cancelRecovery();
+            updateOutput();
+            if (document.hidden) context.suspend().catch(() => {});
+            else {
+                recover(true);
+                unlock();
+            }
+        });
+        window.addEventListener("pageshow", () => {
+            if (document.hidden) return;
+            recover(true);
+            unlock();
+        });
+    }
+
+    document.addEventListener("click", event => {
+        const button = event.target.closest("#lzqj button, #replay-code button");
+        if (button && !button.disabled) {
+            window.LzqjSound.onButton?.(button.matches("#lzqj-exit, #replay-code button:first-of-type"));
+        }
+    }, true);
+
+    return {
+        fallback, effect, music,
+        muted: () => muted,
+        cinematic: () => cinematic,
+        musicEnabled: () => musicEnabled,
+        effectsEnabled: () => effectsEnabled,
+        save(mute, camera = cinematic, soundtrack = musicEnabled, effects = effectsEnabled) {
+            muted = mute;
+            cinematic = camera;
+            musicEnabled = soundtrack;
+            effectsEnabled = effects;
+            updateOutput();
+            try {
+                localStorage.setItem("lzqj.public.sound.muted", muted ? "1" : "0");
+                localStorage.setItem("lzqj.public.cinematic", cinematic ? "1" : "0");
+                localStorage.setItem("lzqj.public.sound.music", musicEnabled ? "1" : "0");
+                localStorage.setItem("lzqj.public.sound.effects", effectsEnabled ? "1" : "0");
+            } catch { /* Keep the session settings when storage is blocked. */ }
+        }
+    };
+})();
+GODOT_CONFIG.ensureCrossOriginIsolationHeaders=false;
+// Keep user:// in memory. Web saves use our bridges, never the origin-wide IDBFS mount.
+GODOT_CONFIG.persistentPaths=[];
+// Keep each account in a separate slot. Return null on an unreadable store,
+// and the empty string for an unused slot, so the game can show save failures.
+window.LzqjReplay = {
+    open(code, receive) {
+        const panel = document.getElementById("replay-code");
+        const field = panel.querySelector("textarea");
+        const note = panel.querySelector("strong");
+        const [close, action] = panel.querySelectorAll("button");
+        note.textContent = code ? "分享给同版本的玩家" : "粘贴完整回放码，仅供回看";
+        field.readOnly = Boolean(code);
+        field.value = code;
+        close.onclick = () => panel.close();
+        action.textContent = code ? "复制回放码" : "载入回放";
+        action.onclick = async () => {
+            if (!code) {
+                const value = field.value.trim();
+                if (!value) { field.focus(); return; }
+                panel.close();
+                receive(value);
+                return;
+            }
+            field.focus();
+            field.select();
+            try {
+                await navigator.clipboard.writeText(code);
+                note.textContent = "回放码已复制，可发给好友";
+            } catch {
+                note.textContent = "请长按选中的回放码，选择复制";
+                try {
+                    if (document.execCommand("copy")) note.textContent = "回放码已复制，可发给好友";
+                } catch { /* Manual selection still works. */ }
+            }
+        };
+        panel.onclose = () => {
+            field.value = "";
+            action.onclick = null;
+            document.getElementById("canvas").focus();
+        };
+        panel.showModal();
+        if (code) field.select();
+    }
+};
+
+window.LzqjCareerStore = (() => {
+    const LzqjHost = window.LzqjHost;
+    const native = typeof LzqjHost?.getStorageSync === "function" && typeof LzqjHost?.setStorageSync === "function";
+    const prefix = "lzqj.public.career.v1.";
+    const index = "lzqj.public.slots.v1";
+    function keys() {
+        const saved = LzqjHost.getStorageSync(index);
+        const slots = saved ? JSON.parse(saved) : [];
+        if (!Array.isArray(slots) || !slots.every(slot => typeof slot === "string")) throw Error("invalid slot index");
+        return slots;
+    }
+    return {
+        // Some embedded hosts have no key enumeration. Persist the slot names
+        // before writing to keep all account slots discoverable after a restart.
+        hostKeys() {
+            return [...keys().map(slot => prefix + slot), index];
+        },
+        load(slot) {
+            try {
+                const key = prefix + slot;
+                return (native ? LzqjHost.getStorageSync(key) : localStorage.getItem(key)) ?? "";
+            } catch { return null; }
+        },
+        save(slot, text) {
+            try {
+                const key = prefix + slot;
+                if (native) {
+                    if (typeof LzqjHost.getStorageInfoSync !== "function") {
+                        const slots = keys();
+                        if (!slots.includes(slot)) LzqjHost.setStorageSync(index, JSON.stringify([...slots, slot]));
+                    }
+                    LzqjHost.setStorageSync(key, text);
+                } else localStorage.setItem(key, text);
+                return true;
+            } catch { return false; }
+        }
+    };
+})();
+window.LzqjCustomMaps = (() => {
+    const key = "lzqj.public.customMaps.v1";
+    return {
+        load() {
+            try {
+                const LzqjHost = window.LzqjHost;
+                if (typeof LzqjHost?.getStorageSync === "function" && typeof LzqjHost?.setStorageSync === "function")
+                    return LzqjHost.getStorageSync(key) || "";
+                return localStorage.getItem(key) || "";
+            } catch { return ""; }
+        },
+        save(text) {
+            try {
+                const LzqjHost = window.LzqjHost;
+                if (typeof LzqjHost?.getStorageSync === "function" && typeof LzqjHost?.setStorageSync === "function")
+                    LzqjHost.setStorageSync(key, text);
+                else localStorage.setItem(key, text);
+                return true;
+            } catch { return false; }
+        }
+    };
+})();
+// Browser preferences are stored locally without mounting a Godot filesystem.
+// Consent is asked again when the stored policy version changes.
+window.LzqjNotice = {
+    seen() {
+        try { return localStorage.getItem("lzqj.public.worldNotice.v1") === "1"; }
+        catch { return false; }
+    },
+    confirm() {
+        try { localStorage.setItem("lzqj.public.worldNotice.v1","1"); }
+        catch { /* The game remains playable without browser storage. */ }
+    },
+    privacySeen() {
+        try { return localStorage.getItem("lzqj.public.privacy.v7") === "1"; }
+        catch { return false; }
+    },
+    confirmPrivacy() {
+        try { localStorage.setItem("lzqj.public.privacy.v7","1"); }
+        catch { /* The game remains playable without browser storage. */ }
+    }
+};
+// Full policy text is injected at build time from docs/privacy.md.
+window.LzqjPrivacy = {
+    open() {
+        const panel = document.getElementById("privacy");
+        const metrics = window.LzqjMetrics;
+        if (metrics?.setEnabled && window.LzqjNotice.privacySeen()) {
+            const choice = document.getElementById("metrics-choice");
+            const status = document.getElementById("metrics-status");
+            const checkbox = choice.querySelector("input");
+            choice.hidden = false;
+            checkbox.checked = metrics.enabled();
+            checkbox.onchange = () => {
+                const on = checkbox.checked;
+                const saved = metrics.setEnabled(on);
+                checkbox.checked = metrics.enabled();
+                status.hidden = false;
+                status.textContent = saved
+                    ? (on ? "下次进入游戏时启用统计。" : "已停止统计。")
+                    : "无法保存选择。本次统计已关闭，请检查浏览器存储设置。";
+            };
+        }
+        panel.querySelector("button").onclick = () => {
+            panel.close();
+            document.getElementById("canvas").focus();
+        };
+        panel.showModal();
+    }
+};
+// Full bundled license texts are rendered in a real scrollable dialog.
+window.LzqjLicenses = {
+    open() {
+        const panel = document.getElementById("licenses");
+        const button = panel.querySelector("button");
+        panel.onclose = () => document.getElementById("canvas").focus();
+        button.onclick = () => panel.close();
+        panel.showModal();
+    }
+};
+// Only the public game owns this prefix. Take a snapshot before removing keys.
+// Never clear site storage or delete databases belonging to other applications.
+window.LzqjWipe = {
+    clearing: false,
+    local() {
+        const LzqjHost = window.LzqjHost;
+        const owned = key => typeof key === "string" && key.startsWith("lzqj.public.");
+        try {
+            const browserKeys = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (owned(key)) browserKeys.push(key);
+            }
+            if (typeof LzqjHost?.getStorageSync === "function" && typeof LzqjHost?.setStorageSync === "function") {
+                if (typeof LzqjHost.removeStorageSync !== "function") return false;
+                const keys = typeof LzqjHost.getStorageInfoSync === "function"
+                    ? LzqjHost.getStorageInfoSync()?.keys
+                    : ["lzqj.public.customMaps.v1", "lzqj.public.reports.v1", ...window.LzqjCareerStore.hostKeys()];
+                if (!Array.isArray(keys)) return false;
+                for (const key of keys.filter(owned)) LzqjHost.removeStorageSync(key);
+            }
+            for (const key of browserKeys) localStorage.removeItem(key);
+            this.clearing = true;
+            location.reload();
+            return true;
+        } catch {
+            this.clearing = false;
+            return false;
+        }
+    }
+};
+// Classify the previous page lifetime on boot. iOS killing a WebContent process
+// runs no unload callback, whereas a normal refresh/close or backgrounding does.
+window.LzqjDiag = (() => {
+    const BEAT_KEY = "lzqj.public.diag.beat.v1";
+    const LAST_KEY = "lzqj.public.diag.last.v1";
+    const GL_GUARD_KEY = "lzqj.public.diag.glGuard.v1";
+    let phase = "";
+    let tick = 0;
+    let glHandled = false;
+
+    function allowed() {
+        return !window.LzqjWipe?.clearing && window.LzqjNotice?.privacySeen() === true;
+    }
+    function read(key) {
+        if (!allowed()) return null;
+        try { return JSON.parse(localStorage.getItem(key) || "null"); }
+        catch { return null; }
+    }
+    function write(key, value) {
+        if (!allowed()) return false;
+        try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { /* Storage may be full or blocked. */ }
+    }
+    function banner(text, persistent, onTap) {
+        if (!text || !document.body || !document.createElement) return null;
+        const el = document.createElement("div");
+        el.textContent = text;
+        el.style.cssText = "position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:40;max-width:90vw;padding:6px 12px;border-radius:6px;background:rgba(19,38,58,0.94);color:#ffe4a3;font:12px/1.4 sans-serif;border:1px solid #c89e5b;box-shadow:0 2px 10px rgba(0,0,0,0.5);text-align:center;cursor:pointer";
+        el.addEventListener("pointerdown", () => {
+            el.remove();
+            if (onTap) onTap();
+        });
+        document.body.appendChild(el);
+        if (!persistent) setTimeout(() => el.remove(), 10000);
+        return el;
+    }
+
+    const prev = read(BEAT_KEY);
+    let reason = "first";
+    let label = "";
+    if (prev && typeof prev === "object") {
+        if (prev.st === "gl_lost") {
+            reason = "gl_lost";
+            label = "上次中断原因：图形渲染连接中断（WebGL 上下文丢失）";
+        } else if (prev.st === "unload") {
+            reason = "unload";
+            label = "上次结束方式：页面刷新或关闭后重新进入";
+        } else if (prev.st === "hidden") {
+            reason = "background";
+            label = "上次中断原因：切后台或锁屏后网页被系统回收";
+        } else {
+            reason = "process_killed";
+            label = "上次中断原因：网页进程异常结束（常见于内存超限被系统结束）";
+        }
+    }
+    if (reason !== "first") {
+        write(LAST_KEY, {reason, label, at: Date.now(), phase: prev.phase || "", tick: prev.tick || 0});
+    }
+    write(BEAT_KEY, {st: "running", at: Date.now(), phase: "", tick: 0});
+
+    function beat(st) {
+        write(BEAT_KEY, {st, at: Date.now(), phase, tick});
+    }
+    function glLost() {
+        if (glHandled) return;
+        glHandled = true;
+        beat("gl_lost");
+        write(LAST_KEY, {reason: "gl_lost", label: "WebGL 上下文丢失", at: Date.now(), phase, tick});
+        const guard = read(GL_GUARD_KEY);
+        // Without a persistent guard, let the user decide whether to retry.
+        if ((guard && Date.now() - Number(guard.at || 0) < 90000) ||
+            !write(GL_GUARD_KEY, {at: Date.now()})) {
+            banner("图形渲染再次中断，点击这里重新载入游戏", true, () => location.reload());
+            return;
+        }
+        banner("图形渲染连接中断，正在重新载入…", false);
+        setTimeout(() => location.reload(), 400);
+    }
+
+    if (reason === "process_killed" || reason === "gl_lost" || reason === "background") {
+        banner(label + "（点此关闭提示）", false);
+    }
+    document.addEventListener("visibilitychange", () => beat(document.hidden ? "hidden" : "running"));
+    window.addEventListener("pagehide", e => beat(e && e.persisted ? "hidden" : "unload"));
+    window.addEventListener("beforeunload", () => beat("unload"));
+    setInterval(() => beat(document.hidden ? "hidden" : "running"), 5000);
+    const canvas = document.getElementById ? document.getElementById("canvas") : null;
+    if (canvas && canvas.addEventListener) {
+        canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); glLost(); }, true);
+    }
+
+    return {
+        glLost,
+        label: () => label,
+        reason: () => reason,
+        beatBattle(nextPhase, nextTick) { phase = String(nextPhase); tick = Number(nextTick) || 0; beat(document.hidden ? "hidden" : "running"); }
+    };
+})();
+
+const msg = document.querySelector('#message');
+const bar = document.querySelector('progress');
+const statusLayer = document.querySelector('#status');
+function fail(err) {
+    console.error(err);
+    bar.hidden=true;
+    msg.textContent='加载失败，请检查 WebGL 2 支持后重试。';
+}
+if (!Engine.isWebGLAvailable(2) || !window.fetch || !window.WebAssembly) {
+    fail('WebGL 2, WebAssembly and Fetch are required.');
+} else {
+    const lzqjNativeDpr = window.devicePixelRatio;
+    // Limit the backing store on high-DPR phones to avoid iOS WebContent OOM reloads.
+    try { Object.defineProperty(window, 'devicePixelRatio', {get: () => Math.min(2, lzqjNativeDpr)}); } catch {}
+    const engine=new Engine(GODOT_CONFIG);
+    engine.startGame({onProgress:(now,total)=>{
+        if(total>0){
+            bar.max=total;
+            bar.value=now;
+            msg.textContent=now>=total?'正在准备战场…':'正在载入战场  '+Math.round(now/total*100)+'%';
+        }
+    }}).then(()=>{
+        statusLayer.remove();
+        window.LzqjMetrics?.loaded();
+    }).catch(fail);
+}
+</script></body></html>

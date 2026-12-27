@@ -1,0 +1,28 @@
+{
+  "version": "1.0",
+  "seed": 1221,
+  "hz": 15,
+  "timeout": 130,
+  "break_fraction": 0.26,
+  "shake_fraction": 0.50,
+  "radius": 4.6,
+  "spacing": [15, 12, 10],
+  "roster": ["rider", "archer", "guard", "blade", "pike"],
+  "units": {
+    "rider":  {"name":"骑","count":35,"files":7, "hp":134,"speed":32,"reach":16,"power":32,"interval":1.35,"morale_recovery":0.1},
+    "archer": {"name":"弓","count":60,"files":10,"hp":61, "speed":15,"reach":275,"power":12,"interval":2.1,"morale_recovery":0.05},
+    "guard":  {"name":"盾","count":80,"files":10,"hp":147,"speed":16,"reach":13,"power":17,"interval":1.45,"morale_recovery":0.1},
+    "blade":  {"name":"刀","count":70,"files":10,"hp":95, "speed":21,"reach":14,"power":28,"interval":1.2,"morale_recovery":0.1},
+    "pike":   {"name":"枪","count":70,"files":10,"hp":90, "speed":18,"reach":23,"power":23,"interval":1.55,"morale_recovery":0.1}
+  },
+  "home": [[380,90,1],[180,300,1],[440,230,1],[360,380,1],[450,530,1]],
+  "away": [
+    [[850,100,1],[1000,360,1],[780,230,1],[820,390,1],[790,530,1]],
+    [[820,500,1],[960,240,1],[760,390,1],[780,90,0],[830,240,1]]
+  ],
+  "trials": [
+    {"name":"纵深","team":0,"field":"x","a":380,"b":130},
+    {"name":"密度","team":2,"field":"density","a":0,"b":2},
+    {"name":"射程","team":1,"field":"reach","a":275,"b":360}
+  ]
+}

@@ -1,0 +1,448 @@
+<style>
+#lzqj {
+    --navy: #10182c;
+    --gold: #ffcf68;
+    --mint: #70e8ce;
+    --ivory: #fff4db;
+    --muted: #afc1db;
+    --gap: clamp(4px, calc(8.5dvh - 23px), 12px);
+    --pad: clamp(8px, 1.8vw, 18px);
+    /* Allow room above the centred title on tall phones without crowding
+       the five rows in the creation form on short landscape screens. */
+    --header: clamp(48px, calc(25dvh - 32px), 80px);
+    --line: clamp(22px, 7dvh, 30px);
+    box-sizing: border-box;
+    width: min(848px, 97vw);
+    height: min(416px, calc(100dvh - 12px));
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    border: 2px solid #b88d52;
+    box-shadow: inset 0 0 0 2px #19283b, 0 3px 0 2px #080f19;
+    background: var(--navy);
+    color: var(--ivory);
+    color-scheme: dark;
+    font: 15px/1.35 system-ui, sans-serif;
+    text-align: center;
+    -webkit-text-size-adjust: 100%;
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+#lzqj[open] {
+    display: grid;
+    grid-template-rows: var(--header) var(--line) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+}
+#lzqj * { box-sizing: border-box }
+#lzqj [hidden] { display: none !important }
+#lzqj::backdrop { background: #060a14e8 }
+#lzqj header {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) 96px;
+    grid-template-rows: auto auto;
+    align-content: center;
+    align-items: center;
+    padding: 0 var(--pad);
+    border-bottom: 2px solid #42516a;
+    background: #21314a;
+}
+#lzqj header::after {
+    content: "";
+    grid-area: 1 / 3 / 3 / 4;
+    height: 9px;
+    background: linear-gradient(#536687, #536687) center / 100% 1px no-repeat,
+                linear-gradient(45deg, transparent 25%, #bd955c 25% 75%, transparent 75%) center / 9px 9px no-repeat;
+    clip-path: polygon(0 44%, 45% 44%, 50% 0, 55% 44%, 100% 44%, 100% 56%,
+        55% 56%, 50% 100%, 45% 56%, 0 56%);
+}
+#lzqj h2 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    grid-column: 2;
+    gap: 9px;
+    font-size: 19px;
+    line-height: 1.2;
+    color: var(--gold);
+    margin: 0;
+}
+#lzqj h2::before, #lzqj h2::after {
+    content: "";
+    width: 18px;
+    height: 22px;
+    background: var(--gold);
+    clip-path: polygon(0 0, 3px 0, 3px 3px, 100% 3px, 100% 6px, 17px 6px, 17px 9px, 14px 9px, 14px 12px, 17px 12px, 17px 15px, 100% 15px, 100% 18px, 3px 18px, 3px 100%, 0 100%);
+}
+#lzqj h2::after { transform: scaleX(-1) }
+#lzqj header small {
+    grid-column: 2;
+    color: var(--mint);
+    font-size: 13px;
+    font-weight: 600;
+}
+#lzqj button, #lzqj input {
+    position: relative;
+    border: 2px solid #495777;
+    border-radius: 0;
+    background: #25334f;
+    box-shadow: inset 0 -3px #16233b, inset 0 2px #344a64;
+    appearance: none;
+    font: 600 16px/1.2 system-ui, sans-serif;
+    color: var(--ivory);
+    min-width: 0;
+    min-height: 42px;
+    padding: 0 6px;
+    white-space: nowrap;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+#lzqj button {
+    clip-path: polygon(3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px,
+        100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%,
+        3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px), 0 3px, 3px 3px);
+}
+#lzqj button:enabled { cursor: pointer }
+#lzqj button[aria-pressed=true] {
+    background: #174649;
+    color: var(--mint);
+    border-color: var(--mint);
+    box-shadow: inset 0 -3px #123438, inset 0 2px #2d6965;
+}
+#lzqj button[aria-pressed=true]::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 3px;
+    height: 3px;
+    background: currentColor;
+    box-shadow: 3px 0, 0 3px;
+}
+#lzqj button.main:enabled {
+    background: var(--gold);
+    border-color: #ffe4a9;
+    color: #231b18;
+    box-shadow: inset 0 2px #ffecbf, inset 0 -3px #bf8237;
+}
+#lzqj button:enabled:active { filter: brightness(1.25) }
+#lzqj button.main:enabled:active { filter: brightness(.85) }
+#lzqj button:disabled {
+    background: #192437;
+    color: #99a6b7;
+    border-color: #35465d;
+    box-shadow: none;
+}
+#lzqj button:focus-visible, #lzqj input:focus {
+    outline: 2px solid var(--gold);
+    outline-offset: -2px;
+}
+#lzqj #lzqj-exit { grid-area: 1 / 1 / 3 / 2; height: min(50px, calc(var(--header) - 8px)) }
+#lzqj #notice, #lzqj #hint {
+    grid-area: 2 / 1;
+    margin: 0;
+    padding: 0 var(--pad);
+    font-size: 13px;
+    line-height: var(--line);
+    color: var(--muted);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+#lzqj #notice:not(:empty) { color: #ffc1a2; background: #462833 }
+#lzqj #notice:not(:empty) + #hint, #lzqj #notice:empty { display: none }
+#lzqj section, #lzqj form {
+    grid-area: 3 / 1;
+    display: grid;
+    gap: var(--gap);
+    padding: 0 var(--pad) calc(var(--gap) + 2px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+#lzqj .bar {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--gap);
+}
+#lzqj #create { grid-template-rows: repeat(5, minmax(42px, 1fr)) }
+#lzqj #custom-map-select {
+    align-self: center;
+    min-width: 0;
+    width: 100%;
+    height: 38px;
+    background: #081120;
+    color: #e8ecf2;
+    border: 1px solid #314155;
+    font-size: 12px;
+    padding: 0 4px;
+}
+#lzqj .fields {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--pad);
+}
+#lzqj label { display: flex; align-items: center; color: var(--muted); gap: 8px }
+#lzqj label span, #lzqj .map span { width: 68px }
+#lzqj input {
+    align-self: stretch;
+    flex: 1;
+    width: 0;
+    padding: 0 8px;
+    background: #081120;
+    box-shadow: inset 0 2px #030812;
+    user-select: text;
+}
+#lzqj input[readonly] { color: var(--muted); border-color: #314155 }
+#lzqj .num {
+    text-align: center;
+    font: 700 20px/1 monospace;
+    letter-spacing: .14em;
+    color: var(--mint);
+}
+#lzqj .bar.map {
+    grid-row: span 2;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 68px repeat(5, minmax(0, 1fr));
+    grid-auto-flow: row;
+}
+#lzqj .map span { grid-row: span 2; align-self: center; color: var(--muted) }
+#lzqj .map button { padding: 0; font-size: clamp(13px, 2.5vw, 16px) }
+#lzqj .submit { justify-self: center; width: 48% }
+#lzqj #hall { grid-template-rows: minmax(70px, 1fr) clamp(42px, 13dvh, 52px) }
+#lzqj .rooms { overflow-y: auto; touch-action: pan-y; scrollbar-gutter: stable }
+#lzqj .row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.35fr) 72px 44px 84px;
+    align-items: center;
+    column-gap: 8px;
+    padding: 5px 8px;
+    border-bottom: 1px solid #37465e;
+}
+#lzqj .row:nth-child(odd) { background: #172338 }
+#lzqj .row button { min-height: 44px }
+#lzqj .row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#lzqj .row span:first-child { text-align: left }
+#lzqj .row.head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    color: var(--muted);
+    background: #243451;
+    font-size: 13px;
+}
+#lzqj #list p { margin: 0; padding: 8dvh 0; color: var(--muted) }
+#lzqj .center {
+    justify-content: center;
+    align-content: safe center;
+    gap: clamp(10px, 4dvh, 20px);
+    overflow-wrap: anywhere;
+}
+#lzqj #waiting, #lzqj #progress { grid-row: 2 / 4 }
+#lzqj .center p { margin: 0 }
+#lzqj .center label { width: min(348px, 80vw); height: 52px }
+#lzqj #digits { font-size: 24px }
+#lzqj #code button { min-height: 48px }
+#lzqj #waiting b { color: var(--gold); font-size: 22px }
+#lzqj #waiting strong {
+    font: 700 32px/1.3 monospace;
+    letter-spacing: .14em;
+    color: var(--mint);
+    user-select: all;
+}
+#lzqj #waiting small { color: var(--muted); font-size: 14px }
+#lzqj #waiting-change { justify-self: center; min-width: 200px }
+#lzqj #ready-room { grid-template-rows: minmax(148px, 1fr) clamp(46px, 14dvh, 56px) }
+#lzqj .matchup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(38px, 7vw, 62px) minmax(0, 1fr);
+}
+#lzqj .versus {
+    display: grid;
+    align-items: center;
+    justify-items: center;
+    grid-template-rows: 1fr auto 1fr;
+    gap: 10px;
+    font: italic 900 clamp(17px, 3vw, 24px) Georgia, serif;
+    color: var(--gold);
+}
+#lzqj .versus::before, #lzqj .versus::after {
+    content: "";
+    height: 70%;
+    border-left: 1px solid #8b724f;
+}
+#lzqj .seat {
+    --accent: #89ccff;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background: linear-gradient(130deg, #243e5a, #162338);
+    border: 2px solid #49607a;
+    padding: clamp(6px, 2.2dvh, 12px) var(--pad);
+}
+#lzqj .seat:last-child {
+    --accent: #ffb99e;
+    background: linear-gradient(230deg, #503442, #262236);
+    border-color: #885d61;
+}
+#lzqj .seat.mine { border-color: var(--gold) }
+#lzqj .seat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    color: var(--accent);
+}
+#lzqj .mine .seat-top b { color: var(--gold) }
+#lzqj .vote {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #0c1425ad;
+    padding: 3px 9px;
+    color: #c2cbda;
+}
+#lzqj .vote::before { content: ""; width: 7px; height: 7px; background: currentColor }
+#lzqj .vote.ready { color: var(--mint); background: #11383a }
+#lzqj .seat-main, #lzqj #faction-picker button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(4px, 1vw, 12px);
+}
+#lzqj .seat-main { font-size: clamp(20px, 3.4vw, 28px) }
+#lzqj .crest {
+    background-image: url("data:image/webp;base64,@@CRESTS@@");
+    background-size: 400% 800%;
+    background-repeat: no-repeat;
+    width: clamp(56px, min(12vw, 22dvh), 90px);
+    aspect-ratio: 110 / 135;
+    flex-shrink: 0;
+}
+#lzqj .bonus {
+    display: grid;
+    align-items: center;
+    min-height: 2.7em;
+    color: #dde6f3;
+    font-size: clamp(13px, 1.9vw, 15px);
+    border-top: 1px solid #ffffff30;
+    text-wrap: balance;
+}
+#lzqj #faction-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(44px, 1fr));
+}
+#lzqj #faction-picker button { padding: 0 }
+#lzqj #faction-picker .crest { width: clamp(28px, min(5.5vw, 10dvh), 44px) }
+@media (max-width: 600px) {
+    #lzqj header { grid-template-columns: 84px minmax(0, 1fr) 84px }
+    #lzqj h2 { font-size: 18px }
+    #lzqj header small { font-size: 12px }
+    #lzqj button { font-size: 14px }
+    #lzqj .fields { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) }
+    #lzqj .fields, #lzqj .map span { font-size: 13px }
+    #lzqj .row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 56px 32px 60px; padding: 4px; column-gap: 4px; font-size: 13px }
+    #lzqj .num { letter-spacing: .08em; font-size: 18px }
+}
+@media (max-width: 480px) {
+    #lzqj .seat-main { flex-direction: column; gap: 0 }
+    #lzqj .seat-main .crest { width: 48px }
+    #lzqj #faction-picker .crest { display: none }
+    #lzqj .seat { padding: 4px }
+    #lzqj .seat-top { font-size: 12px }
+    #lzqj .vote { padding: 2px 4px }
+    #lzqj h2 { grid-row: 1 / 3; font-size: 16px }
+    #lzqj h2::before, #lzqj h2::after { display: none }
+    #lzqj header small { display: none }
+    #lzqj .fields { grid-template-columns: 1fr }
+    #lzqj #create { grid-template-rows: 42px auto 42px 42px 42px }
+    #lzqj .bar.map { grid-template-columns: repeat(5, minmax(0, 1fr)) }
+    #lzqj .map span { display: none }
+}
+</style>
+<dialog id="lzqj" aria-labelledby="lobby-title">
+    <header>
+        <button id="lzqj-exit">返回</button>
+        <h2 id="lobby-title">多人大厅</h2>
+        <small></small>
+    </header>
+    <p role="status" id="notice"></p>
+    <p id="hint"></p>
+    <section id="progress" class="center" role="status"></section>
+    <section id="hall" hidden>
+        <div class="rooms">
+            <div class="row head"><span>房间名称</span><span>房主</span><span>地图</span><span>人数</span><span>状态</span></div>
+            <div id="list"></div>
+        </div>
+        <div class="bar">
+            <button id="refresh">刷新列表</button>
+            <button id="same-version" aria-pressed="true">只看同版</button>
+            <button id="by-code">代号加入</button>
+            <button id="new-room">创建房间</button>
+            <button class="main" id="quick">快速加入</button>
+        </div>
+    </section>
+    <form id="create" hidden>
+        <div class="bar" role="group" aria-label="房间类型">
+            <button type="button" id="public">多人大厅</button>
+            <button type="button" id="private">代号房间</button>
+            <select id="custom-map-select" aria-label="自建地图"><option value="">官方地图（选下方）</option></select>
+        </div>
+        <div class="fields">
+            <label id="name-field"><span>房间名称</span><input id="room-name" maxlength="12" autocomplete="off"></label>
+            <label id="invite-field"><span>房间代号</span><input id="invite" class="num" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+            <label>房主<input id="alias" maxlength="8" autocomplete="off"></label>
+        </div>
+        <div class="bar map" role="group" aria-label="对战地图">
+            <span>对战地图</span>
+            <button type="button" id="plain">空地</button>
+            <button type="button" id="forest">林堡</button>
+            <button type="button" id="gates">绯樱山道</button>
+            <button type="button" id="grove">橡泉密林</button>
+            <button type="button" id="town">照川山河</button>
+            <button type="button">霜鸦峡湾</button>
+            <button type="button">日轮遗迹</button>
+            <button type="button">紫曜海岸</button>
+            <button type="button">苍狼原野</button>
+            <button type="button">莲华秘境</button>
+            <button type="button" id="arena">林堡·竞技</button>
+        </div>
+        <div class="bar" role="group" aria-label="会战规则">
+            <button type="button" id="classic-match">经典 · 12 回合</button>
+            <button type="button" id="short-match">快速 · 7 回合</button>
+            <button type="submit" class="main submit" style="width:100%">确认创建</button>
+        </div>
+    </form>
+    <form id="code" class="center" hidden>
+        <p>输入房主分享的 8 位数字代号</p>
+        <label><input id="digits" class="num" aria-label="房间代号" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="00000000"></label>
+        <div class="bar">
+            <button id="to-hall" type="button">多人大厅</button>
+            <button type="submit" class="main">加入房间</button>
+        </div>
+    </form>
+    <section id="waiting" class="center" hidden>
+        <b></b><strong></strong><p></p><small></small>
+        <button id="waiting-change" hidden></button>
+    </section>
+    <section id="ready-room" hidden>
+        <div class="matchup" aria-live="polite">
+            <div class="seat" id="host-seat">
+                <div class="seat-top"><b>房主</b><span class="vote" id="host-ready"></span></div>
+                <div class="seat-main"><i class="crest"></i><strong id="host-faction"></strong></div>
+                <div class="bonus"></div>
+            </div>
+            <span class="versus" aria-hidden="true">VS</span>
+            <div class="seat" id="guest-seat">
+                <div class="seat-top"><b>客方</b><span class="vote" id="guest-ready"></span></div>
+                <div class="seat-main"><i class="crest"></i><strong id="guest-faction"></strong></div>
+                <div class="bonus"></div>
+            </div>
+        </div>
+        <div class="bar">
+            <button id="change-faction">更换阵营</button>
+            <button id="room-ready">确认准备</button>
+            <button id="room-start" class="main" disabled>开始对战</button>
+        </div>
+    </section>
+    <section id="faction-picker" aria-label="选择我方阵营" hidden></section>
+</dialog>

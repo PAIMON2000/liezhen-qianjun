@@ -1,0 +1,8 @@
+{
+  "minPairs": 12,
+  "minFactionWinRate": 0.45,
+  "factionDeviation": 0.05,
+  "sideDeviation": 0.10,
+  "timeoutRate": 0.25,
+  "noAttackRate": 0
+}

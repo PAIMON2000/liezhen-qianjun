@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>列阵千军 · 离线存档迁移</title>
+<style>
+body { margin: 0 auto; padding: 2rem 1.25rem; max-width: 38rem; background: #10182c; color: #dae3f2; font: 16px/1.7 system-ui,sans-serif }
+h1, h2, strong { color: #ffe5a3 }
+h1 { font-size: 1.5rem }
+h2 { font-size: 1.1rem; margin-top: 1.7rem }
+section { border-top: 1px solid #445474; margin-top: 1.5rem }
+button, select, input { max-width: 100%; font: inherit; margin: .3rem 0; box-sizing: border-box }
+button, select { border: 1px solid #bd955c; border-radius: 4px; min-height: 44px; padding: .4rem .8rem }
+button { color: #091428; background: #ffcf68; cursor: pointer }
+select { color: inherit; background: #15223b }
+output { display: block; padding: .75rem 0; color: #ffe5a3 }
+</style>
+</head>
+<body>
+<h1>列阵千军 · 离线存档迁移</h1>
+<p>请先关闭游戏。在游戏所在站点打开本页，按照游戏地址核对协议、域名和端口。仅支持浏览器本地存档，不连接云端或宿主平台。</p>
+<p><strong>存档含个人游戏进度和自建地图，请勿公开分享。</strong>请只导入自己导出的文件。旧站点与其他游戏共用存储时，请先确认旧档归属。</p>
+<section>
+<h2>1　备份到本机</h2>
+<p>仅备份离线功勋、荣誉、战役、教学、每日挑战和自建地图。原始记录保留在本机。</p>
+<label>来源 <select id="edition"><option value="current">当前开源版</option><option value="previous">早期开源版</option></select></label>
+<button type="button" id="export">导出备份</button>
+</section>
+<section>
+<h2>2　恢复到当前开源版</h2>
+<p>在新站点启动游戏前导入。已存在的存档槽会跳过，地图按整库处理。</p>
+<input type="file" id="file" aria-label="选择备份" accept=".json,application/json">
+<button type="button" id="import">导入空槽</button>
+</section>
+<output id="status" aria-live="polite"></output>
+<script>
+"use strict";
+const prefix = "lzqj.public.";
+const format = "lzqj-offline-v1";
+const limit = 8 * 1024 * 1024;
+const object = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const realm = v => v.version === 6 && v.ember === true && Array.isArray(v.owner) && Array.isArray(v.armies);
+const checks = new Map([
+    ["customMaps.v1", v => v.version === 1 && Array.isArray(v.maps)],
+    ["career.v1.offline", v => v.version === 1 && object(v.factions) && Array.isArray(v.recent)],
+    ["career.v1.honors.v1.offline", v => v.version === 1 && object(v.ai) && object(v.lan) && object(v.days)],
+    ["career.v1.realm-0", realm], ["career.v1.realm-1", realm], ["career.v1.realm-2", realm],
+    ["career.v1.lzqj_first_battle_v1.json", v => ["won", "skipped"].includes(v.status)],
+    ["career.v1.lzqj_daily_v1.json", v => v.version === 1 && object(v.scores)]
+]);
+function valid(slot, text) {
+    if (!checks.has(slot) || typeof text !== "string" || text.length > limit) return false;
+    const data = JSON.parse(text);
+    return object(data) && checks.get(slot)(data);
+}
+function backup(previous) {
+    const entries = [];
+    let skipped = 0;
+    for (const key of checks.keys()) {
+        const raw = localStorage.getItem((previous ? "lzqj." : prefix) + key);
+        if (raw === null) continue;
+        try {
+            if (valid(key, raw)) entries.push([key, raw]);
+            else skipped++;
+        } catch { skipped++; }
+    }
+    return {format, entries, skipped};
+}
+function restore(data) {
+    const seen = new Set();
+    if (data?.format !== format || !Array.isArray(data.entries) || !data.entries.length || data.entries.length > checks.size)
+        throw Error("invalid backup");
+    for (const row of data.entries) {
+        if (!Array.isArray(row) || row.length !== 2 || seen.has(row[0]) || !valid(row[0], row[1])) throw Error("invalid slot");
+        seen.add(row[0]);
+    }
+    let copied = 0;
+    for (const [key, raw] of data.entries) {
+        if (localStorage.getItem(prefix + key) !== null) continue;
+        localStorage.setItem(prefix + key, raw);
+        copied++;
+    }
+    return copied;
+}
+const field = id => document.getElementById(id);
+const statusLine = field("status");
+field("export").onclick = () => {
+    try {
+        const data = backup(field("edition").value === "previous");
+        if (!data.entries.length) {
+            statusLine.textContent = "未找到兼容存档。请核对来源、浏览器和站点。";
+            return;
+        }
+        const file = new Blob([JSON.stringify(data)], {type: "application/json"});
+        if (file.size > limit) throw Error("oversize");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(file);
+        link.download = "lzqj-offline.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        statusLine.textContent = "已准备 " + data.entries.length + " 项，跳过不兼容的 " + data.skipped + " 项。请检查下载。";
+    } catch { statusLine.textContent = "无法备份。请允许本地存储并确认文件不超过 8 MiB。"; }
+};
+field("import").onclick = async () => {
+    try {
+        const file = field("file").files[0];
+        if (!file || file.size > limit) throw Error("invalid file");
+        const data = JSON.parse(await file.text());
+        const copied = restore(data);
+        statusLine.textContent = "已导入 " + copied + " 项，跳过已有存档 " + (data.entries.length - copied) + " 项。";
+    } catch { statusLine.textContent = "导入未完成。请核对备份格式、8 MiB 大小限制及存储空间。重试将跳过已写入的项目。"; }
+};
+</script>
+</body>
+</html>

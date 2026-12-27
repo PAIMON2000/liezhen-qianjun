@@ -1,0 +1,29 @@
+Original release credits only. Recordings are not included in this repository.
+Music for 列阵千军
+
+Main menu (menu.mp3)
+Music: Adventure Awaits by Alexander Nakarada (https://creatorchords.com)
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://creatorchords.com/music/adventure-awaits/
+
+Campaign map (realm.mp3)
+Music: Celtic Atmosphere by Alexander Nakarada (https://creatorchords.com)
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://creatorchords.com/music/celtic-atmosphere/
+
+Deployment (deploy.mp3)
+Music: Blacksmith by Alexander Nakarada (https://creatorchords.com)
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://creatorchords.com/music/blacksmith/
+
+Battle (battle.mp3)
+Music: The Great Battle by Alexander Nakarada (https://creatorchords.com)
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+https://creatorchords.com/music/the-great-battle/
+
+Game edits to all four recordings: selected excerpts, crossfaded loop
+boundaries, adjusted playback levels and re-encoded to stereo MP3.

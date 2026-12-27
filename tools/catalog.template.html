@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>列阵千军 · 游戏素材库 v@@VERSION@@</title>
+<meta name="description" content="按阵营预览《列阵千军》兵种、战场和界面美术，试听游戏音效，单独下载原文件并查看许可与使用位置。">
+<link rel="icon" href="skins/game_icon.png">
+<style>
+@font-face{font-family:Game;src:url('tools/web/vendor/mobile.ttf') format('truetype');font-display:swap}
+:root{color-scheme:light;--ink:#183535;--dim:#526562;--edge:#d5dace;--accent:#936637;--pine:#0c4642}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f5f3eb;font:15px/1.55 system-ui,sans-serif}
+main,header>div{width:min(1180px,94%);margin:auto}header{background:#112c2d;color:#f6efd6;position:relative;border-bottom:4px solid #bfa467;overflow:hidden}
+header:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#102e30 7%,#133434ed 39%,#142f2c33 84%),url('skins/ui_factions/oak.png') center 47%/cover;image-rendering:pixelated}
+header>div{position:relative;padding:38px 0 32px}header b{font-size:14px;letter-spacing:3px;color:#efd89a}
+h1{margin:8px 0 10px;font:700 clamp(32px,4vw,46px)/1.3 serif;letter-spacing:.06em}
+header p{margin:0}header .repo{position:absolute;right:0;top:36px;color:#fff8e9;background:#102e30d9;border:1px solid #e4d7ae85;border-radius:6px;padding:8px 14px}
+main{padding-bottom:38px}nav{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0 0 16px}
+a{color:var(--pine);text-decoration:none}a:hover,a:focus-visible{text-decoration:underline;text-underline-offset:3px}
+button,input{border:1px solid #bfcbbe;color:var(--ink);background:#fffef9;padding:8px 13px;border-radius:6px;font:inherit;font-size:14px}
+button{cursor:pointer}button:hover{border-color:var(--pine)}button[aria-pressed=true]{background:var(--pine);color:#fff;border-color:var(--pine)}
+button b{font:12px monospace;opacity:.8;margin-left:4px}
+.search{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:23px 0 17px}.search input{padding:11px 14px;width:min(385px,100%);font-size:16px}
+.search a{border-bottom:1px solid #638882}output{margin-right:auto;color:var(--dim)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fffef9;text-align:left;border:1px solid var(--edge);border-radius:8px;font-size:14px}
+th{background:#e7ebdf;color:#43554d;font-weight:550}td,th{padding:11px 12px}td{border-top:1px solid var(--edge);overflow-wrap:anywhere}
+td:first-child{width:126px;text-align:center}tr:hover td{background:#f7f7ec}td:nth-child(5){width:13%}
+td:last-child,th:last-child{text-align:center;width:108px}
+.download{display:inline-block;padding:9px 15px;border-radius:6px;background:var(--pine);color:white;font-size:14px;white-space:nowrap;font-weight:600}
+.download:hover,.download:focus-visible{background:#03605b;text-decoration:none}
+.preview{display:block;cursor:zoom-in}
+td img,.font{display:block;width:102px;height:66px;object-fit:contain;border-radius:4px;background:#233d3c;image-rendering:pixelated}
+.font{color:#faf3d7;font:18px/1.2 system-ui,sans-serif;padding:0;border:0}.listen{width:96px}
+small,strong,.path{display:block}strong{font-size:16px}.path,summary,code{font:13px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+.path,small,footer{color:var(--dim)}small{font-size:12px}td:nth-child(2) small{color:var(--accent)}
+summary{cursor:pointer;color:var(--pine)}code{display:block;width:142px;user-select:all}footer{font-size:13px;margin-top:22px}
+#empty{text-align:center;padding:30px}:focus-visible{outline:3px solid #af8649;outline-offset:3px}
+dialog{width:min(1100px,96vw);max-width:none;max-height:96dvh;background:#fffef9;border:none;border-radius:12px;padding:16px;color:var(--ink)}
+dialog::backdrop{background:#091e20db}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bar strong{margin-right:auto}.bar .download{margin-left:auto}
+#stage{background:#243f3e;overflow:auto;max-height:63dvh;margin:14px 0;border-radius:6px;text-align:center}
+#stage img{display:block;max-width:100%;max-height:62dvh;object-fit:contain;margin:auto;image-rendering:pixelated}
+#stage.zoom img{max-width:none;max-height:none}
+#specimen{width:100%;min-height:12rem;font:clamp(24px,4vw,46px)/1.55 Game,sans-serif;padding:18px;color:#fff4da;background:transparent;border:0;resize:vertical}
+#stage [hidden]{display:none}
+#why{font-size:13px;color:var(--dim);margin:0 0 10px}
+@media(max-width:950px){header:before{background-position:65% center}header>div{padding:26px 0}header p{font-size:13px}header .repo{top:20px;padding:5px 8px;font-size:13px}header b{letter-spacing:1px}nav{gap:5px}nav button{padding:6px 9px}
+table,tbody{display:block}thead{display:none}tr:not([hidden]){display:grid;grid-template-columns:101px 1fr;gap:5px;padding:14px 10px;border-top:1px solid var(--edge)}
+td,td:first-child,td:last-child,td:nth-child(5){display:block;width:auto;min-width:0;padding:0;border:0;grid-column:2;overflow-wrap:anywhere}td:first-child{grid-column:1;grid-row:1/3}
+td img,.font,.listen{width:92px}td small{display:inline-block;margin-left:6px}td:nth-child(2) small{margin:0}
+td:last-child{grid-row:3/5;grid-column:1;text-align:left}td .download{width:92px;text-align:center}
+code{width:100%}dialog{padding:12px}.bar button,.bar .download{padding:9px 12px}}
+</style>
+<header><div><b>列阵千军　/　v@@VERSION@@</b><a class="repo" href="@@REPO@@">开源仓库 ↗</a><h1>游戏素材库</h1>
+<p>@@IMAGES@@ 份图像　·　@@SOUNDS@@ 段音效　·　1 份字体</p></div></header>
+<main>
+<div class="search">
+<input type="search" placeholder="搜索阵营、用途、文件名或格式" aria-label="搜索素材" id="query">
+<output id="count" aria-live="polite">共 @@COUNT@@ 项</output>
+<a href="docs/assets.csv" download>下载清单 ↓</a><a href="@@SOURCE@@LICENSE-ASSETS.md">署名指南</a>
+</div>
+<nav aria-label="按分类筛选"><button data-group="" aria-pressed="true">全部 <b>@@COUNT@@</b></button>@@TABS@@</nav>
+<table aria-label="运行素材归纳表">
+<thead><tr><th>预览</th><th>素材与文件链接</th><th>规格</th><th>调用入口与许可</th><th>SHA-256</th><th>原文件</th></tr></thead>
+<tbody>@@ROWS@@</tbody></table>
+<p id="empty" hidden>未找到匹配的素材。试试其他分类或更短的关键词。</p>
+<footer>点击缩略图可放大查看，点击音效可试听。每个下载按钮仅保存当前原文件。点击摘要查看完整校验值。<br>美术与合成音效来自 Link-稚子工作室《列阵千军》，采用 CC BY 4.0。字体沿用 OFL 1.1。第三方录音未收录。</footer>
+</main>
+<dialog id="viewer" aria-labelledby="name">
+<div class="bar"><strong id="name"></strong><button id="close" type="button">关闭 ×</button></div>
+<div id="stage"><img alt="" hidden><textarea id="specimen" aria-label="输入文字预览字体" hidden>列阵千军，旌旗迎风。&#10;橡泉铁骑  0123456789</textarea></div>
+<p id="why"></p>
+<div class="bar"><button type="button" id="zoom">查看原尺寸</button><a id="terms"></a><a class="download" id="save" download>下载原文件 ↓</a></div>
+</dialog>
+<script>
+const rows=[...document.querySelectorAll("tbody tr")],tabs=[...document.querySelectorAll("nav button")],q=document.querySelector("#query");
+let category="",current=null;
+function stopAudio(){if(current){current.clip.pause();current.btn.textContent="▶ 试听";current=null}}
+function filter(){
+ stopAudio();
+ const words=q.value.trim().toLowerCase().split(/\s+/);
+ let n=0;
+ for(const tr of rows){
+   const hit=(!category||category===tr.dataset.cat)&&words.every(w=>tr.textContent.toLowerCase().includes(w));
+   tr.hidden=!hit;if(hit)n++;
+ }
+ document.querySelector("#empty").hidden=n!==0;
+ document.querySelector("#count").textContent="显示 "+n+" / "+rows.length+" 项";
+ tabs.forEach(b=>b.setAttribute("aria-pressed",b.dataset.group===category));
+}
+tabs.forEach(b=>b.onclick=()=>{category=b.dataset.group;filter()});q.oninput=filter;
+document.querySelectorAll(".listen").forEach(btn=>btn.onclick=()=>{
+ const toggle=current?.btn===btn;stopAudio();if(toggle)return;
+ const clip=new Audio(btn.dataset.src);current={clip,btn};btn.textContent="■ 停止";clip.volume=.35;
+ clip.onended=()=>{if(current?.clip===clip)stopAudio()};
+ clip.play().catch(()=>{if(current?.clip===clip){stopAudio();btn.textContent="重试"}});
+});
+const viewer=document.querySelector("#viewer"),stage=document.querySelector("#stage"),art=stage.querySelector("img");
+const sample=document.querySelector("#specimen"),zoom=document.querySelector("#zoom"),terms=document.querySelector("#terms");
+function setZoom(on){
+ stage.classList.toggle("zoom",on);
+ zoom.textContent=on?"适应窗口":"查看原尺寸";
+ stage.scrollTo(0,0);
+}
+zoom.onclick=()=>setZoom(!stage.classList.contains("zoom"));
+document.querySelector("#close").onclick=()=>viewer.close();
+viewer.onclose=()=>art.removeAttribute("src");
+document.querySelector("tbody").addEventListener("click",event=>{
+ const trigger=event.target.closest(".title,.preview,.font");
+ if(!trigger||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ const tr=trigger.closest("tr"),listen=tr.querySelector(".listen");
+ if(listen){listen.click();return}
+ stopAudio();
+ const font=tr.dataset.kind==="TTF",title=tr.querySelector(".title"),license=tr.querySelector(".license");
+ document.querySelector("#name").textContent=title.textContent;
+ document.querySelector("#save").href=title.href;
+ terms.href=license.href;terms.textContent=license.textContent+" ↗";
+ document.querySelector("#why").textContent=font?"可输入文字试排。分发字体时请一并保留字体许可与版权声明。":"Link-稚子工作室 · 《列阵千军》 v@@VERSION@@ · 署名后可商用与改编";
+ sample.hidden=!font;art.hidden=zoom.hidden=font;
+ if(!font){art.alt=title.textContent;art.src=title.href}
+ setZoom(false);viewer.showModal();
+});
+filter();
+</script>
+</html>

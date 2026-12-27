@@ -1,0 +1,32 @@
+config_version=5
+
+[application]
+config/name="列阵千军"
+config/version="0.1.1"
+config/icon="res://skins/game_icon.png"
+boot_splash/use_filter=true
+boot_splash/bg_color=Color(0.0627451, 0.0941176, 0.172549, 1)
+boot_splash/image="res://skins/boot_logo.png"
+boot_splash/fullsize=false
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/列阵千军-Open"
+config/custom_user_dir_name.linux="godot/app_userdata/列阵千军-Open"
+run/main_scene="res://skins/golden_plain.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="disabled"
+window/handheld/orientation=0
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+
+[importer_defaults]
+
+wav={
+"compress/mode": 0
+}

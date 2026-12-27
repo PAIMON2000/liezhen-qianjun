@@ -1,0 +1,578 @@
+{
+	"geometry": "2ac78e31c25cea4c936f8127c956ec1a640167f31e733c470a4d8ea5bb4eeaa5",
+	"hash": "27f83f261a7db2002079e06de7699c00dd6d5d705ceb456e5aad710dbb9f70a4",
+	"pairs": [
+		[
+			{
+				"contact": 97,
+				"counts": [
+					28,
+					0
+				],
+				"hz": 15,
+				"result": "我方胜",
+				"rout": 244,
+				"seed": 1221,
+				"teams": [
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 22,
+						"first": 97,
+						"left": 0,
+						"rout": 282
+					},
+					{
+						"contact": -1,
+						"distance": 274.61,
+						"early": 39,
+						"first": 131,
+						"left": 28,
+						"rout": -1
+					},
+					{
+						"contact": 115,
+						"distance": 12.8,
+						"early": 21,
+						"first": 115,
+						"left": 0,
+						"rout": 537
+					},
+					{
+						"contact": 159,
+						"distance": 13.25,
+						"early": 21,
+						"first": 159,
+						"left": 0,
+						"rout": 328
+					},
+					{
+						"contact": 104,
+						"distance": 20.9,
+						"early": 32,
+						"first": 104,
+						"left": 0,
+						"rout": 247
+					},
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 20,
+						"first": 97,
+						"left": 0,
+						"rout": 244
+					},
+					{
+						"contact": -1,
+						"distance": 274.33,
+						"early": 39,
+						"first": 109,
+						"left": 0,
+						"rout": 1241
+					},
+					{
+						"contact": 115,
+						"distance": 12.8,
+						"early": 20,
+						"first": 115,
+						"left": 0,
+						"rout": 453
+					},
+					{
+						"contact": 138,
+						"distance": 13.29,
+						"early": 14,
+						"first": 142,
+						"left": 0,
+						"rout": 416
+					},
+					{
+						"contact": 104,
+						"distance": 20.89,
+						"early": 35,
+						"first": 104,
+						"left": 0,
+						"rout": 428
+					}
+				],
+				"tick": 1596
+			},
+			{
+				"contact": 104,
+				"counts": [
+					23,
+					0
+				],
+				"hz": 15,
+				"result": "我方胜",
+				"rout": 249,
+				"seed": 1221,
+				"teams": [
+					{
+						"contact": 189,
+						"distance": 14.91,
+						"early": 13,
+						"first": 189,
+						"left": 0,
+						"rout": 542
+					},
+					{
+						"contact": -1,
+						"distance": 274.72,
+						"early": 46,
+						"first": 125,
+						"left": 23,
+						"rout": -1
+					},
+					{
+						"contact": 112,
+						"distance": 11.91,
+						"early": 30,
+						"first": 114,
+						"left": 0,
+						"rout": 624
+					},
+					{
+						"contact": 159,
+						"distance": 12.16,
+						"early": 21,
+						"first": 159,
+						"left": 0,
+						"rout": 326
+					},
+					{
+						"contact": 104,
+						"distance": 20.9,
+						"early": 31,
+						"first": 104,
+						"left": 0,
+						"rout": 249
+					},
+					{
+						"contact": 112,
+						"distance": 14.42,
+						"early": 14,
+						"first": 112,
+						"left": 0,
+						"rout": 289
+					},
+					{
+						"contact": -1,
+						"distance": 274.3,
+						"early": 40,
+						"first": 109,
+						"left": 0,
+						"rout": 1387
+					},
+					{
+						"contact": 115,
+						"distance": 12.94,
+						"early": 17,
+						"first": 115,
+						"left": 0,
+						"rout": 429
+					},
+					{
+						"contact": 137,
+						"distance": 13.9,
+						"early": 15,
+						"first": 141,
+						"left": 0,
+						"rout": 479
+					},
+					{
+						"contact": 104,
+						"distance": 20.89,
+						"early": 35,
+						"first": 104,
+						"left": 0,
+						"rout": 450
+					}
+				],
+				"tick": 1741
+			}
+		],
+		[
+			{
+				"contact": 97,
+				"counts": [
+					34,
+					0
+				],
+				"hz": 15,
+				"result": "我方胜",
+				"rout": 235,
+				"seed": 1221,
+				"teams": [
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 23,
+						"first": 97,
+						"left": 0,
+						"rout": 355
+					},
+					{
+						"contact": -1,
+						"distance": 274.95,
+						"early": 33,
+						"first": 132,
+						"left": 34,
+						"rout": -1
+					},
+					{
+						"contact": 111,
+						"distance": 10.88,
+						"early": 24,
+						"first": 111,
+						"left": 0,
+						"rout": 529
+					},
+					{
+						"contact": 158,
+						"distance": 13.73,
+						"early": 17,
+						"first": 158,
+						"left": 0,
+						"rout": 334
+					},
+					{
+						"contact": 104,
+						"distance": 20.9,
+						"early": 34,
+						"first": 104,
+						"left": 0,
+						"rout": 248
+					},
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 22,
+						"first": 97,
+						"left": 0,
+						"rout": 235
+					},
+					{
+						"contact": -1,
+						"distance": 273.8,
+						"early": 40,
+						"first": 104,
+						"left": 0,
+						"rout": 1244
+					},
+					{
+						"contact": 111,
+						"distance": 10.88,
+						"early": 21,
+						"first": 111,
+						"left": 0,
+						"rout": 434
+					},
+					{
+						"contact": 137,
+						"distance": 12.98,
+						"early": 15,
+						"first": 141,
+						"left": 0,
+						"rout": 332
+					},
+					{
+						"contact": 104,
+						"distance": 20.89,
+						"early": 35,
+						"first": 104,
+						"left": 0,
+						"rout": 400
+					}
+				],
+				"tick": 1578
+			},
+			{
+				"contact": 97,
+				"counts": [
+					43,
+					0
+				],
+				"hz": 15,
+				"result": "我方胜",
+				"rout": 243,
+				"seed": 1221,
+				"teams": [
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 22,
+						"first": 97,
+						"left": 0,
+						"rout": 243
+					},
+					{
+						"contact": -1,
+						"distance": 274.97,
+						"early": 30,
+						"first": 128,
+						"left": 43,
+						"rout": -1
+					},
+					{
+						"contact": 119,
+						"distance": 11.48,
+						"early": 24,
+						"first": 119,
+						"left": 0,
+						"rout": 534
+					},
+					{
+						"contact": 158,
+						"distance": 13.13,
+						"early": 19,
+						"first": 158,
+						"left": 0,
+						"rout": 340
+					},
+					{
+						"contact": 104,
+						"distance": 20.9,
+						"early": 33,
+						"first": 104,
+						"left": 0,
+						"rout": 252
+					},
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 20,
+						"first": 97,
+						"left": 0,
+						"rout": 284
+					},
+					{
+						"contact": -1,
+						"distance": 274.33,
+						"early": 41,
+						"first": 109,
+						"left": 0,
+						"rout": 1162
+					},
+					{
+						"contact": 119,
+						"distance": 11.48,
+						"early": 25,
+						"first": 119,
+						"left": 0,
+						"rout": 463
+					},
+					{
+						"contact": 137,
+						"distance": 13.06,
+						"early": 15,
+						"first": 141,
+						"left": 0,
+						"rout": 337
+					},
+					{
+						"contact": 104,
+						"distance": 20.89,
+						"early": 36,
+						"first": 104,
+						"left": 0,
+						"rout": 415
+					}
+				],
+				"tick": 1484
+			}
+		],
+		[
+			{
+				"contact": 97,
+				"counts": [
+					28,
+					0
+				],
+				"hz": 15,
+				"result": "我方胜",
+				"rout": 244,
+				"seed": 1221,
+				"teams": [
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 22,
+						"first": 97,
+						"left": 0,
+						"rout": 282
+					},
+					{
+						"contact": -1,
+						"distance": 274.61,
+						"early": 39,
+						"first": 131,
+						"left": 28,
+						"rout": -1
+					},
+					{
+						"contact": 115,
+						"distance": 12.8,
+						"early": 21,
+						"first": 115,
+						"left": 0,
+						"rout": 537
+					},
+					{
+						"contact": 159,
+						"distance": 13.25,
+						"early": 21,
+						"first": 159,
+						"left": 0,
+						"rout": 328
+					},
+					{
+						"contact": 104,
+						"distance": 20.9,
+						"early": 32,
+						"first": 104,
+						"left": 0,
+						"rout": 247
+					},
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 20,
+						"first": 97,
+						"left": 0,
+						"rout": 244
+					},
+					{
+						"contact": -1,
+						"distance": 274.33,
+						"early": 39,
+						"first": 109,
+						"left": 0,
+						"rout": 1241
+					},
+					{
+						"contact": 115,
+						"distance": 12.8,
+						"early": 20,
+						"first": 115,
+						"left": 0,
+						"rout": 453
+					},
+					{
+						"contact": 138,
+						"distance": 13.29,
+						"early": 14,
+						"first": 142,
+						"left": 0,
+						"rout": 416
+					},
+					{
+						"contact": 104,
+						"distance": 20.89,
+						"early": 35,
+						"first": 104,
+						"left": 0,
+						"rout": 428
+					}
+				],
+				"tick": 1596
+			},
+			{
+				"contact": 97,
+				"counts": [
+					1,
+					15
+				],
+				"hz": 15,
+				"result": "超时 · 敌方胜",
+				"rout": 240,
+				"seed": 1221,
+				"teams": [
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 23,
+						"first": 97,
+						"left": 0,
+						"rout": 318
+					},
+					{
+						"contact": -1,
+						"distance": 359.0,
+						"early": 56,
+						"first": 84,
+						"left": 1,
+						"rout": 1407
+					},
+					{
+						"contact": 115,
+						"distance": 12.92,
+						"early": 21,
+						"first": 115,
+						"left": 0,
+						"rout": 528
+					},
+					{
+						"contact": 157,
+						"distance": 12.52,
+						"early": 18,
+						"first": 157,
+						"left": 0,
+						"rout": 334
+					},
+					{
+						"contact": 104,
+						"distance": 21.17,
+						"early": 36,
+						"first": 104,
+						"left": 0,
+						"rout": 256
+					},
+					{
+						"contact": 97,
+						"distance": 12.55,
+						"early": 21,
+						"first": 97,
+						"left": 0,
+						"rout": 240
+					},
+					{
+						"contact": -1,
+						"distance": 358.83,
+						"early": 57,
+						"first": 64,
+						"left": 15,
+						"rout": 1843
+					},
+					{
+						"contact": 115,
+						"distance": 12.93,
+						"early": 18,
+						"first": 115,
+						"left": 0,
+						"rout": 479
+					},
+					{
+						"contact": 141,
+						"distance": 13.07,
+						"early": 15,
+						"first": 144,
+						"left": 0,
+						"rout": 366
+					},
+					{
+						"contact": 104,
+						"distance": 21.17,
+						"early": 31,
+						"first": 104,
+						"left": 0,
+						"rout": 422
+					}
+				],
+				"tick": 1950
+			}
+		]
+	],
+	"sim": "f03b4bbe48ecaadcf980aa93c8b52a5a9c5ca8bf131e240df65dfb85edc90f8b",
+	"version": "1.0"
+}
