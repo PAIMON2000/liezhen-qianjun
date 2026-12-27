@@ -58,6 +58,7 @@ func draft():
 	local.versus = true
 	local.cfg.life = battle.cfg.life
 	local.cfg.rounds = battle.cfg.rounds
+	local.cfg.initial_gold = battle.cfg.initial_gold
 	local.features = battle.features
 	local.round_no = battle.round_no
 	local.next_id = battle.next_id

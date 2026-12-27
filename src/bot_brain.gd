@@ -84,7 +84,8 @@ static func recruit(game) -> void:
 	elif game.tiers[1] == 2:
 		var elite_round := 3 if level >= 3 else (4 if level == 2 else 5)
 		var elite_size := 6 if level >= 3 else 8
-		if game.round_no >= elite_round and game.armies[1].size() >= elite_size and game.life[1] >= 8:
+		var healthy := ceili(int(game.cfg.life) * 0.8)
+		if game.round_no >= elite_round and game.armies[1].size() >= elite_size and game.life[1] >= healthy:
 			game.bot_saving = game.upgrade(1)
 	if game.bot_saving and not game.recruits(1).any(
 		func(k): return game.unit(k).tier == 3 and game.price(1, k) <= game.gold[1]):

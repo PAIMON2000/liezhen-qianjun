@@ -21,7 +21,7 @@ MUSIC_CREDITS = ROOT / "audio/music/CREDITS.txt"
 OUT = ROOT / "exports/project_LZQJ"
 H5_LIMIT = 300 * 1024 * 1024
 SOURCES = [
-    "src/battle_deck.gd", "src/draft_deck.gd", "src/deck_input.gd", "src/command_glyphs.gd", "src/battle_helmets.gd", "src/round_type.gd",
+    "src/battle_deck.gd", "src/draft_deck.gd", "src/deck_input.gd", "src/command_glyphs.gd", "src/battle_helmets.gd", "src/round_type.gd", "src/life_loss_fx.gd",
     "skins/golden_plain.tscn", "skins/golden_plain.gd", "skins/landmarks.gd",
     "skins/studio_mark.svg", "skins/fort_foliage.gd", "skins/oak_trial.gd",
     "skins/autumn/fort.gd", "skins/autumn/wind.gd",
@@ -48,7 +48,7 @@ SOURCES = [
     "src/realm_store.gd", "src/honors.gd", "src/honors_view.gd",
     "src/daily_challenge.gd", "src/battle_archive.gd", "src/local_record.gd",
     "src/match_options.gd", "src/session_flow.gd", "src/flow_metrics.gd", "src/battle_resume.gd", "src/battle_feedback.gd", "src/battle_debug.gd", "src/battle_timeline.gd", "src/battle_review.gd", "src/net_interpolation.gd",
-    "src/projectile_fx.gd", "src/oak_fx.gd", "src/battle_residue.gd",
+    "src/projectile_fx.gd", "src/oak_fx.gd", "src/battle_residue.gd", "src/damage_ring.gd",
     "src/unit_motion.gd", "src/infantry_frames.gd", "src/engine_frames.gd", "src/mounted_frames.gd",
 ]
 BOOT_LOGO = "skins/boot_logo.png"
@@ -173,6 +173,7 @@ def stage(project, font):
     for layer in ["groups.png", *(f"field_{row}.png" for row in range(16))]:
         shutil.copyfile(ROOT / "skins/oak_trial" / layer, project / "skins/oak_trial" / layer)
     shutil.copyfile(ROOT / "src/battle_fx.png", project / "src/battle_fx.png")
+    shutil.copyfile(ROOT / "src/damage_ring.png", project / "src/damage_ring.png")
     shutil.copyfile(ROOT / "src/unit_marks.png", project / "src/unit_marks.png")
     (project / "src/policy_pixels").mkdir(exist_ok=True)
     for name in ("cards", "walls", "sites", "saint", "elephant"):
@@ -230,6 +231,11 @@ def patch_loader(loader):
     if loader.count(original) != 1:
         raise ValueError("Review Godot Web WASM stream handling")
     loader = loader.replace(original, updated)
+    # A failed response stream must reject the consumer instead of leaving it waiting forever.
+    source = "controller.close();\n\t\t\t\t});"
+    if loader.count(source) != 1:
+        raise ValueError("Review Godot Web response stream handling")
+    loader = loader.replace(source, "controller.close();\n\t\t\t\t}).catch(error => controller.error(error));")
     # This Godot release nests three promises inside doInit without forwarding
     # their failures. Keep the engine's initialization order and wire up reject.
     start = loader.index("function doInit(promise)")
@@ -351,7 +357,26 @@ def privacy_html(markdown_text):
     return "".join(parts)
 
 
-def game_page(web, report_url=None, offline=False, analytics=False):
+def versioned_asset_names(web):
+    names = {}
+    for extension in ("pck", "wasm"):
+        name = f"index.{extension}"
+        with (web / name).open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()[:16]
+        names[name] = f"index-{digest}.{extension}"
+    return names
+
+
+def versioned_config(cfg, names):
+    if cfg["executable"] != "index" or set(cfg["fileSizes"]) != set(names):
+        raise ValueError("Review Godot Web export resource names")
+    cfg["executable"] = names["index.wasm"].removesuffix(".wasm")
+    cfg["mainPack"] = names["index.pck"]
+    cfg["fileSizes"] = {names[name]: size for name, size in cfg["fileSizes"].items()}
+    return cfg
+
+
+def game_page(web, report_url=None, offline=False, analytics=False, names=None):
     base = read(web / "index.html")
     cfg = json.loads(re.search(r"const GODOT_CONFIG = (.+);", base)[1])
     if "const GODOT_THREADS_ENABLED = false;" not in base:
@@ -367,6 +392,9 @@ def game_page(web, report_url=None, offline=False, analytics=False):
         raise ValueError("Check Godot Web loader compatibility before shipping")
     if offline:
         loader = loader.replace(fetch, "return readGameAsset(file).then(")
+    else:
+        cfg = versioned_config(cfg, names or versioned_asset_names(web))
+        loader = loader.replace(fetch, 'return fetch(file, new URLSearchParams(location.search).has("lzqj_boot_retry") ? {cache:"reload"} : {}).then(')
     # A local file has no service worker registration.
     loader = loader.replace('function _godot_js_pwa_cb(p_update_cb){if("serviceWorker"in navigator)',
                             'function _godot_js_pwa_cb(p_update_cb){if(location.protocol==="https:"&&"serviceWorker"in navigator)')
@@ -394,12 +422,13 @@ def game_page(web, report_url=None, offline=False, analytics=False):
     policy = read(ROOT / "docs/privacy.md")
     shell = read(HERE / "shell.html")
     if analytics:
-        if "隐私版本 v7" not in policy or shell.count("lzqj.public.privacy.v7") != 2:
+        if "隐私版本 v9" not in policy or shell.count("lzqj.public.privacy.v9") != 2:
             raise ValueError("Review Analytics consent version before building")
-        policy = policy.replace("隐私版本 v7", "隐私版本 v8") + "\n\n" + read(ROOT / "docs/privacy-analytics.md")
-        shell = shell.replace("lzqj.public.privacy.v7", "lzqj.public.privacy.v8")
+        policy = policy.replace("隐私版本 v9", "隐私版本 v10") + "\n\n" + read(ROOT / "docs/privacy-analytics.md")
+        shell = shell.replace("lzqj.public.privacy.v9", "lzqj.public.privacy.v10")
     values = {
         "TITLE": html.escape(title[1]),
+        "PAGESTAMP": "__LZQJ_PAGE_STAMP__",
         "ICON": b64encode((ROOT / "skins/game_icon.png").read_bytes()).decode("ascii"),
         "BOOTLOGO": b64encode((ROOT / BOOT_LOGO).read_bytes()).decode("ascii"),
         "STUDIOMARK": b64encode((ROOT / "skins/studio_mark.svg").read_bytes()).decode("ascii"),
@@ -420,15 +449,40 @@ def game_page(web, report_url=None, offline=False, analytics=False):
         "WASM": b64encode(gzip.compress((web / "index.wasm").read_bytes(), compresslevel=5, mtime=0)).decode() if offline else "",
         "PCK": b64encode((web / "index.pck").read_bytes()).decode() if offline else "",
     }
-    return re.sub(r"@@([A-Z]+)@@", lambda m: values[m[1]], shell)
+    page = re.sub(r"@@([A-Z]+)@@", lambda m: values[m[1]], shell)
+    stamp = hashlib.sha256(page.encode("utf-8")).hexdigest()[:16]
+    return page.replace("__LZQJ_PAGE_STAMP__", stamp, 1)
 
 
 def single_page(web, report_url=None):
     return game_page(web, report_url, offline=True)
 
 
-def h5_page(web, report_url=None, analytics=False):
-    return game_page(web, report_url, analytics=analytics)
+def h5_page(web, report_url=None, analytics=False, names=None):
+    return game_page(web, report_url, analytics=analytics, names=names)
+
+
+def validate_h5_archive(archive):
+    prefix = "project_LZQJ/"
+    page = archive.read(prefix + "index.html")
+    cfg = json.loads(re.search(rb"const GODOT_CONFIG = (.+);", page)[1])
+    pack = cfg.get("mainPack") or f"{cfg['executable']}.pck"
+    wasm = f"{cfg['executable']}.wasm"
+    expected = [prefix + name for name in ("FONT-LICENSE.txt", "MUSIC-CREDITS.txt", "LICENSE", "LICENSE-ASSETS.md", "NOTICE.md", "GODOT-COPYRIGHT.txt", "PAKO-LICENSE.txt", "index.html", pack, wasm)]
+    if sorted(archive.namelist()) != sorted(expected) or archive.testzip():
+        raise ValueError("Unexpected files or damaged archive")
+    legacy = (pack, wasm) == ("index.pck", "index.wasm")
+    for name, extension in ((pack, "pck"), (wasm, "wasm")):
+        if not legacy:
+            match = re.fullmatch(rf"index-([0-9a-f]{{16}})\.{extension}", name)
+            if not match:
+                raise ValueError(f"Invalid asset name: {name}")
+            with archive.open(prefix + name) as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest()[:16] != match[1]:
+                    raise ValueError(f"Asset hash mismatch: {name}")
+        if archive.getinfo(prefix + name).file_size != cfg["fileSizes"].get(name):
+            raise ValueError(f"Asset size mismatch: {name}")
+    return page
 
 
 def check_h5_size(entries):
@@ -441,10 +495,11 @@ def check_h5_size(entries):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--analytics", action="store_true", help="Enable Analytics with v8 privacy consent")
+    ap.add_argument("--analytics", action="store_true", help="Enable Analytics with v10 privacy consent")
     ap.add_argument("--godot", default=os.getenv("GODOT", "godot"))
     ap.add_argument("--refresh-font", type=Path, help="Refresh bundled subset from NotoSansSC-VF.ttf")
     ap.add_argument("--report-url", type=report_endpoint, help="Optional public HTTPS endpoint for platform reports")
+    ap.add_argument("--output-dir", type=Path, default=OUT, help="Isolated local build directory")
     args = ap.parse_args()
     exe = shutil.which(args.godot)
     if not exe:
@@ -452,9 +507,10 @@ def main():
     version = subprocess.check_output([exe, "--version"], text=True).strip()
     if not version.startswith("4.6."):
         ap.error(f"Expected Godot 4.6, got {version}")
-    OUT.mkdir(exist_ok=True, parents=True)
-    (OUT.parent / ".gdignore").touch()
-    with tempfile.TemporaryDirectory(prefix="lzqj-", dir=OUT) as tmp:
+    output = args.output_dir.resolve()
+    output.mkdir(exist_ok=True, parents=True)
+    if output == OUT.resolve(): (OUT.parent / ".gdignore").touch()
+    with tempfile.TemporaryDirectory(prefix="lzqj-", dir=output) as tmp:
         project, web = Path(tmp) / "game", Path(tmp) / "web"
         web.mkdir()
         stage(project, args.refresh_font)
@@ -474,11 +530,11 @@ def main():
                 for sample in (project / "audio/effects").glob("*.wav"):
                     if "compress/mode=0" not in read(sample.with_suffix(".wav.import")):
                         raise ValueError(f"Expected uncompressed WAV import: {sample.name}")
-        page = h5_page(web, args.report_url, args.analytics).encode()
+        names = versioned_asset_names(web)
+        page = h5_page(web, args.report_url, args.analytics, names).encode()
         assets = {
             "index.html": page,
-            "index.wasm": (web / "index.wasm").read_bytes(),
-            "index.pck": (web / "index.pck").read_bytes(),
+            **{name: (web / original).read_bytes() for original, name in names.items()},
             "LICENSE": (ROOT / "LICENSE").read_bytes(),
             "LICENSE-ASSETS.md": (ROOT / "LICENSE-ASSETS.md").read_bytes(),
             "NOTICE.md": (ROOT / "NOTICE.md").read_bytes(),
@@ -496,15 +552,16 @@ def main():
                 z.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=7)
         with zipfile.ZipFile(archive) as z:
             h5_size = check_h5_size(z.infolist())
-            if z.testzip() or any(z.read("project_LZQJ/" + name) != data for name, data in assets.items()):
+            validate_h5_archive(z)
+            if any(z.read("project_LZQJ/" + name) != data for name, data in assets.items()):
                 raise ValueError("Archive verification failed")
-        (OUT / (stem + ".html")).write_bytes(page)
-        for name in ("index.wasm", "index.pck"):
-            (OUT / name).write_bytes(assets[name])
-        os.replace(archive, OUT / archive.name)
-        write(OUT / "latest-build.txt", archive.name + "\n")
+        (output / (stem + ".html")).write_bytes(page)
+        for name in names.values():
+            (output / name).write_bytes(assets[name])
+        os.replace(archive, output / archive.name)
+        write(output / "latest-build.txt", archive.name + "\n")
         print(f"H5 preflight: {h5_size} / {H5_LIMIT} bytes ({h5_size / H5_LIMIT:.1%})")
-        print(version, archive.name, (OUT / archive.name).stat().st_size, "bytes")
+        print(version, archive.name, (output / archive.name).stat().st_size, "bytes")
 
 
 if __name__ == "__main__":

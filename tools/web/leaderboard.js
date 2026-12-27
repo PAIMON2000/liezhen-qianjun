@@ -54,6 +54,38 @@ window.LzqjRanks = (({boards = {}, allowZeroProbe = false}) => {
         return [...cleaned].slice(0, 24).join("");
     }
 
+    function avatarUrl(avatar) {
+        const value = typeof avatar === "string" ? avatar : (avatar?.smallUrl || avatar?.mediumUrl || avatar?.url || avatar?.originalUrl || "");
+        try {
+            const url = new URL(value);
+            return url.protocol === "https:" ? url.href : "";
+        } catch { return ""; }
+    }
+
+    // A display-only portrait, cropped in memory. Missing/CORS-blocked images
+    // leave the game portrait in place, with no additional login or modal.
+    function loadAvatar(session, url) {
+        if (session !== active || !session.profile || !url || session.avatarLoaded === url) return;
+        if (typeof window.Image !== "function" || !window.document?.createElement) return;
+        session.avatarLoaded = url;
+        const image = new window.Image();
+        image.crossOrigin = "anonymous";
+        image.referrerPolicy = "no-referrer";
+        image.onload = () => {
+            if (session !== active || session.avatarLoaded !== url) return;
+            try {
+                const canvas = window.document.createElement("canvas");
+                canvas.width = canvas.height = 64;
+                const size = Math.min(image.naturalWidth, image.naturalHeight);
+                if (!size) return;
+                canvas.getContext("2d").drawImage(image, (image.naturalWidth-size)/2, (image.naturalHeight-size)/2, size, size, 0, 0, 64, 64);
+                const data = canvas.toDataURL("image/png").split(",")[1];
+                if (data?.length <= 32768) queue.push({type:"avatar", data});
+            } catch { /* local faction portrait remains visible */ }
+        };
+        image.src = url;
+    }
+
     // Pseudonym is only the fallback when the host omits user.name.
     async function identity(session, openid) {
         const value = "lzqj.public.rank.v1/" + openid;
@@ -82,6 +114,7 @@ window.LzqjRanks = (({boards = {}, allowZeroProbe = false}) => {
         const user = result?.currentUserScore;
         const nick = cleanNick(user?.user?.name);
         if (nick) session.userName = nick;
+        if (user?.user?.avatar) session.avatarUrl = avatarUrl(user.user.avatar);
         let id = user?.user?.openid;
         // Some hosts omit user data for unranked players. A zero on a best-value
         // lifetime wins board is neutral. Never write after SDK errors or on rate.
@@ -108,6 +141,7 @@ window.LzqjRanks = (({boards = {}, allowZeroProbe = false}) => {
             session.profile = user.profile;
             session.lastNick = session.userName;
             queue.push({type: "ready", keys, ...user, nick: session.userName});
+            loadAvatar(session, session.avatarUrl);
         } catch {
             unavailable(session, "account");
         }
@@ -125,6 +159,7 @@ window.LzqjRanks = (({boards = {}, allowZeroProbe = false}) => {
             if (nick) session.userName = nick;
             session.lastNick = session.userName;
             queue.push({type: "identity", name: session.userName});
+            if (entryUser?.avatar) loadAvatar(session, avatarUrl(entryUser.avatar));
         } catch {
             if (active === session) queue.push({type: "identity_error"});
         }

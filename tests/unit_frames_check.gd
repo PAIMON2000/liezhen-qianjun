@@ -122,6 +122,8 @@ func _first_attack(faction: int, kind: int) -> void:
 	game.tiers = [3, 3]
 	game.enable_policies()
 	var name = game.unit(kind).name
+	# Animation fixtures must afford the unit under the current balance table.
+	game.gold[0] = maxi(game.gold[0], game.price(0, kind))
 	check(game.buy(0, kind, Vector2i(20, 6)) == "", "deploy " + name)
 	check(game.buy(1, 32, Vector2i(2, 6)) == "", "deploy opposing militia")
 	if not game.start():

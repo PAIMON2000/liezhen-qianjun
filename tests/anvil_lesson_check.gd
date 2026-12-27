@@ -32,7 +32,9 @@ func _initialize() -> void:
 		lesson.update(15.0)
 		check(lesson.stage == "compare" and (game.tick == Lesson.ANVIL_TICKS or (game.phase == "result" and game.tick < Lesson.ANVIL_TICKS)), "only observe thirty seconds")
 		var row: Array = lesson.comparisons[index]
-		check(row[0] >= 0 and row[0] == game.sim.timeline.units[5].front_hit, "record enemy rider contact")
+		# The short route can prevent the enemy rider from contacting the shield
+		# during the observation window. Preserve the actual unobserved sentinel.
+		check(row[0] == game.sim.timeline.units[5].front_hit and (row[0] >= 0 or (index == 1 and row[0] == -1)), "record enemy rider contact or short-route prevention")
 		check(row[3] == game.sim.timeline.units[2].rear, "rear timing comes from an actual charge")
 		if index != 0:
 			check(row[2] > 0 and row[4] >= 0, "observe the archer cut and active shield count")

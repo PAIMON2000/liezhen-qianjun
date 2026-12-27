@@ -117,7 +117,7 @@ static func profile(u: Dictionary) -> Dictionary:
 static func hint_line(u: Dictionary) -> String:
 	return "克制：%s   弱点：%s" % [strong_text(u), weak_text(u)]
 
-static func rows_for_side(rows: Array, side: int, page: int, per_page: int) -> Dictionary:
+static func rows_for_side(rows: Array, side: int, page: int, per_page: int, metric := "dealt") -> Dictionary:
 	var items: Array = []
 	for r in rows:
 		if int(r.get("side", 0)) == side and not bool(r.get("is_misc", false)):
@@ -128,8 +128,8 @@ static func rows_for_side(rows: Array, side: int, page: int, per_page: int) -> D
 	items.sort_custom(func(a, b):
 		if bool(a.get("is_misc", false)) != bool(b.get("is_misc", false)):
 			return not bool(a.get("is_misc", false))
-		if int(a.get("dealt", 0)) != int(b.get("dealt", 0)):
-			return int(a.get("dealt", 0)) > int(b.get("dealt", 0))
+		if int(a.get(metric, 0)) != int(b.get(metric, 0)):
+			return int(a.get(metric, 0)) > int(b.get(metric, 0))
 		if int(a.get("kills", 0)) != int(b.get("kills", 0)):
 			return int(a.get("kills", 0)) > int(b.get("kills", 0))
 		return int(a.get("index", 0)) < int(b.get("index", 0))

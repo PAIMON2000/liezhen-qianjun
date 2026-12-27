@@ -1,5 +1,7 @@
 extends RefCounted
 
+const FOG_EDGE_DEPTH := 320.0
+
 # View-only snapshots around local fixed steps. Rendering one tick behind
 # (`sim.tick - 1 + debt`) keeps positions continuous across 15 Hz boundaries;
 # never written back to simulation fields.
@@ -24,6 +26,10 @@ func layout(g):
 	g.field = Rect2(0, top, g.w, g.h - top - bottom)
 	if g.game.phase == "deploy" and g.deploy_center == Vector2.INF:
 		g.deploy_center = g.game.board.get_center()
+	if g.game.phase == "deploy":
+		g.deploy_zoom = maxf(g.deploy_zoom, deploy_min_zoom(g))
+	elif g.game.phase == "battle":
+		g.zoom = maxf(g.zoom, battle_min_zoom(g))
 	pan(g, Vector2.ZERO)
 	g.queue_redraw()
 
@@ -54,14 +60,36 @@ func default_deploy_zoom(g) -> float:
 	return maxf(g.START_DEPLOY_ZOOM, needed)
 
 func deploy_min_zoom(g) -> float:
-	return g.FULL_VIEW
+	return _fog_min_zoom(g, view_rect(g).size)
+
+func battle_min_zoom(g) -> float:
+	return _fog_min_zoom(g, view_rect(g).size)
+
+func _fog_min_zoom(g, view_size: Vector2) -> float:
+	if g.tutorial.uses_overlay(): return g.FULL_VIEW
+	var base := minf(view_size.x / g.game.BOARD.size.x, view_size.y / g.game.BOARD.size.y)
+	# Fit the full canvas inside the middle of the existing edge fog, including
+	# the scenery underneath the HUD. On wide displays the longer axis wins.
+	var inner: Rect2 = g.game.BATTLEFIELD.grow(-FOG_EDGE_DEPTH * 0.5)
+	var cover := maxf(g.w / inner.size.x, g.h / inner.size.y)
+	return clampf(cover / maxf(base, 0.001), g.FULL_VIEW, g.MAX_ZOOM)
+
+func overview_pan(g) -> Vector2:
+	if g.tutorial.uses_overlay(): return Vector2.ZERO
+	return Vector2(g.w, g.h) * 0.5 - view_rect(g).get_center()
+
+func _clamp_overview_center(g, center: Vector2, scale: float) -> Vector2:
+	var arena: Rect2 = g.game.BATTLEFIELD
+	var half := Vector2(g.w, g.h) / (2.0 * scale)
+	var offset := overview_pan(g) / scale
+	return center.clamp(arena.position + half - offset, arena.end - half - offset)
 
 func overview_deploy_zoom(g) -> float:
 	var vc = view_rect(g).get_center()
 	var avail_x = minf(vc.x - g.field.position.x, g.field.end.x - vc.x)
 	var avail_y = minf(vc.y - g.field.position.y, g.field.end.y - vc.y)
 	var scale_needed = minf(avail_x * 2.0 / g.game.deploy_bounds.size.x, avail_y * 2.0 / g.game.deploy_bounds.size.y) * 0.96
-	return scale_needed / deploy_base_scale(g)
+	return maxf(deploy_min_zoom(g), scale_needed / deploy_base_scale(g))
 
 func deploy_home_center(g) -> Vector2:
 	var left_x: float = g.game.board.position.x + g.game.DEPLOY_BOUNDS.position.x + g.game.ORIGINAL_GRID.x * g.game.PITCH.x / 0.71 * 0.5
@@ -98,8 +126,18 @@ func begin_battle(g) -> void:
 		fit(g, g._initial_zoom(), true)
 		return
 	g.deploy_overview = false
-	g.zoom = g.deploy_zoom
-	g.camera_pan = (g.game.BATTLEFIELD.get_center() - g.deploy_center) * battle_scale(g)
+	if g.tutorial.uses_overlay():
+		g.zoom = maxf(g.deploy_zoom, battle_min_zoom(g))
+		g.camera_pan = (g.game.BATTLEFIELD.get_center() - g.deploy_center) * battle_scale(g)
+	else:
+		# The deploy and battle viewports have different heights. Transfer the
+		# actual projected scale (and screen centre) rather than the zoom number.
+		var previous := Rect2(0, 64, g.w, g.h - 68 - 64)
+		var current := view_rect(g)
+		var deploy_base := minf(previous.size.x / g.game.BOARD.size.x, previous.size.y / g.game.BOARD.size.y)
+		var battle_base := minf(current.size.x / g.game.BOARD.size.x, current.size.y / g.game.BOARD.size.y)
+		g.zoom = clampf(g.deploy_zoom * deploy_base / maxf(battle_base, 0.001), battle_min_zoom(g), g.MAX_ZOOM)
+		g.camera_pan = (g.game.BATTLEFIELD.get_center() - g.deploy_center) * battle_scale(g) + previous.get_center() - current.get_center()
 	if g.options.standard_ai(g) and not g.battle_tools_folded:
 		var bounds := formation_bounds(g)
 		if bounds.has_area():
@@ -188,14 +226,23 @@ func missile_progress(g, shot) -> float:
 func pan(g, delta: Vector2):
 	if g.game.phase == "deploy":
 		g.deploy_center -= delta / deploy_scale(g)
-		g.deploy_center.x = clampf(g.deploy_center.x, g.game.deploy_bounds.position.x, g.game.deploy_bounds.end.x)
-		g.deploy_center.y = clampf(g.deploy_center.y, g.game.deploy_bounds.position.y, g.game.deploy_bounds.end.y)
+		if not g.tutorial.uses_overlay() and is_equal_approx(g.deploy_zoom, deploy_min_zoom(g)):
+			g.deploy_center = _clamp_overview_center(g, g.deploy_center, deploy_scale(g))
+		else:
+			g.deploy_center.x = clampf(g.deploy_center.x, g.game.deploy_bounds.position.x, g.game.deploy_bounds.end.x)
+			g.deploy_center.y = clampf(g.deploy_center.y, g.game.deploy_bounds.position.y, g.game.deploy_bounds.end.y)
 		if not g.deploy_overview:
 			var span_x = deploy_enemy_center(g).x - deploy_home_center(g).x
 			g.deploy_shift = clampf(g.deploy_shift - delta.x / (deploy_scale(g) * span_x), 0.0, 1.0)
 		g.queue_redraw()
 		return
-	# Clamp the camera center, not its edges. Even a corner can be centered.
+	if not g.tutorial.uses_overlay() and is_equal_approx(g.zoom, battle_min_zoom(g)):
+		var scale := battle_scale(g)
+		var center: Vector2 = g.game.BATTLEFIELD.get_center() - (g.camera_pan + delta) / scale
+		g.camera_pan = (g.game.BATTLEFIELD.get_center() - _clamp_overview_center(g, center, scale)) * scale
+		g.queue_redraw()
+		return
+	# At closer zooms, allow even a corner to be centered.
 	var bound = g.game.BATTLEFIELD.size * battle_scale(g) / 2
 	g.camera_pan = (g.camera_pan + delta).clamp(-bound, bound)
 	g.queue_redraw()
@@ -204,10 +251,22 @@ func zoom(g, factor: float, at: Vector2):
 	var world = unproject(g, at)
 	if g.game.phase == "deploy":
 		g.deploy_overview = false
-		g.deploy_zoom = clampf(g.deploy_zoom * factor, deploy_min_zoom(g), g.MAX_ZOOM)
+		var minimum := deploy_min_zoom(g)
+		var was_above: bool = g.deploy_zoom > minimum
+		g.deploy_zoom = clampf(g.deploy_zoom * factor, minimum, g.MAX_ZOOM)
+		if not g.tutorial.uses_overlay() and was_above and is_equal_approx(g.deploy_zoom, minimum):
+			g.deploy_center = g.game.BATTLEFIELD.get_center() - overview_pan(g) / deploy_scale(g)
+			g.queue_redraw()
+			return
 		pan(g, at - project(g, world))
 		return
-	g.zoom = clampf(g.zoom * factor, g.FULL_VIEW, g.MAX_ZOOM)
+	var minimum := battle_min_zoom(g)
+	var was_above: bool = g.zoom > minimum
+	g.zoom = clampf(g.zoom * factor, minimum, g.MAX_ZOOM)
+	if not g.tutorial.uses_overlay() and was_above and is_equal_approx(g.zoom, minimum):
+		g.camera_pan = overview_pan(g)
+		g.queue_redraw()
+		return
 	pan(g, at - project(g, world))
 
 func initial_zoom(g):
@@ -224,11 +283,15 @@ func formation_bounds(g) -> Rect2:
 
 func command_frame(g) -> Rect2:
 	var edge: float = g.UI.content_bounds(g.w).end.x - g.renderer.ribbon.WIDTH - 12
+	var tools: Dictionary = g.renderer.battle_ribbon_layout(g)
+	for key in tools:
+		if key != "menu": edge = minf(edge, tools[key].position.x - 12.0)
 	return Rect2(28, 58, edge-28, g.h-136)
 
 func formation_zoom(g, limit: float) -> float:
 	var bounds = formation_bounds(g)
-	if not bounds.has_area(): return g.FULL_VIEW
+	var minimum := battle_min_zoom(g)
+	if not bounds.has_area(): return minimum
 	# The battle bar may not have been laid out yet when starting a match.
 	var field_size = Vector2(g.w, g.h - 68)
 	var base = minf(field_size.x / g.game.BOARD.size.x, field_size.y / g.game.BOARD.size.y)
@@ -236,16 +299,18 @@ func formation_zoom(g, limit: float) -> float:
 	var available = field_size - Vector2(116, 112)
 	if g.options.standard_ai(g) and not g.battle_tools_folded: available = command_frame(g).size
 	var scale = minf(available.x / bounds.size.x, available.y / bounds.size.y)
-	return clampf(scale / base, g.FULL_VIEW, limit)
+	return clampf(scale / base, minimum, maxf(limit, minimum))
 
 func fit(g, level = 1.0, framed = false):
 	g.deploy_overview = false
 	g.deploy_shift = 0.0
 	g.deploy_zoom = default_deploy_zoom(g)
 	g.deploy_center = g.game.board.get_center()
-	g.zoom = level
+	g.zoom = maxf(level, battle_min_zoom(g)) if g.game.phase == "battle" else level
 	g.camera_pan = Vector2.ZERO
-	if framed and g.game.phase == "battle" and level > g.FULL_VIEW:
+	if g.game.phase == "battle" and is_equal_approx(g.zoom, battle_min_zoom(g)):
+		g.camera_pan = overview_pan(g)
+	if framed and g.game.phase == "battle" and g.zoom > battle_min_zoom(g):
 		var bounds = formation_bounds(g)
 		if bounds.has_area():
 			var field_size = Vector2(g.w, g.h - 68)

@@ -82,6 +82,7 @@ func save(slot: int, realm: Realm) -> bool:
 	var raw := {
 		"version": VERSION,
 		"expanded_deployment": true,
+		"muster_revision": 1,
 		"seed": str(realm.rng.seed), "state": str(realm.rng.state),
 		"armies": [], "replacements": []
 	}
@@ -113,7 +114,7 @@ func _number(value: Variant, low: int, high: int) -> bool:
 func _list(items: Variant, count: int) -> bool:
 	return items is Array and items.size() == count
 
-func _formation(value: Variant, faction: int, expanded: bool = false) -> Dictionary:
+func _formation(value: Variant, faction: int, expanded: bool = false, legacy_muster := false) -> Dictionary:
 	if not value is Array or value.size() > Realm.SLOTS:
 		return {}
 	var troops := []
@@ -122,6 +123,8 @@ func _formation(value: Variant, faction: int, expanded: bool = false) -> Diction
 	if expanded:
 		bounds = bounds.grow(_template.catalog.EXTRA_DEPLOYMENT_CELLS)
 	var used := []
+	var migrated := []
+	var needs_repack := false
 	for entry in value:
 		if not entry is Array or entry.size() not in [1, 3] or not entry[0] is String:
 			return {}
@@ -133,6 +136,15 @@ func _formation(value: Variant, faction: int, expanded: bool = false) -> Diction
 				return {}
 			var cell := Vector2i(int(entry[1]), int(entry[2]))
 			var footprint := Rect2i(cell, _template.catalog.footprints[kind])
+			if legacy_muster:
+				# A wider formation may no longer fit old saved cells. The field
+				# allocator can repack the roster on the next deployment.
+				if not bounds.encloses(footprint) or migrated.any(func(area): return area.intersects(footprint)):
+					needs_repack = true
+				migrated.append(footprint)
+				var unit: Dictionary = _template.catalog.unit(kind)
+				if unit.has("previous_count"):
+					footprint.size = Vector2i(2, int(unit.previous_count) / 2)
 			if not bounds.encloses(footprint) or used.any(func(area): return area.intersects(footprint)):
 				return {}
 			used.append(footprint)
@@ -140,7 +152,7 @@ func _formation(value: Variant, faction: int, expanded: bool = false) -> Diction
 		troops.append(kind)
 	if not cells.is_empty() and cells.size() != troops.size():
 		return {}
-	return {"troops": troops, "cells": cells}
+	return {"troops": troops, "cells": [] if needs_repack else cells}
 
 # Decode into separate arrays before touching the live realm. This also
 # normalizes JSON numbers and restores the two 64-bit RNG fields losslessly.
@@ -150,6 +162,8 @@ func _decode(raw: Variant) -> Dictionary:
 	if raw.has("expanded_deployment") and not raw.expanded_deployment is bool:
 		return {}
 	var expanded: bool = raw.get("expanded_deployment", false)
+	if not _number(raw.get("muster_revision", 0), 0, 1): return {}
+	var legacy_muster := int(raw.get("muster_revision", 0)) == 0
 	var version = raw.get("version")
 	if not _number(version, VERSION, VERSION):
 		return {}
@@ -252,12 +266,12 @@ func _decode(raw: Variant) -> Dictionary:
 			return {}
 		if n == EmberOpening.GUARD and i != data.guard:
 			return {}
-		var unit := _formation(raw.armies[i], data.player if _template.local_actor(n) else n, expanded)
+		var unit := _formation(raw.armies[i], data.player if _template.local_actor(n) else n, expanded, legacy_muster)
 		if unit.is_empty():
 			return {}
 		if n == EmberOpening.WAITING and not unit.troops.is_empty():
 			return {}
-		var alive = _muster(raw.strength[i], unit.troops)
+		var alive = _muster(raw.strength[i], unit.troops, legacy_muster)
 		if alive == null: return {}
 		# Old v6 neutral towns become rebel territory without adding a separate army.
 		if n == EmberOpening.WAITING:
@@ -294,10 +308,10 @@ func _decode(raw: Variant) -> Dictionary:
 		for row in list:
 			if not row is Array or row.size() != 3 or not row[0] is bool:
 				return {}
-			var unit := _formation(row[1], n, expanded)
+			var unit := _formation(row[1], n, expanded, legacy_muster)
 			if unit.is_empty() or unit.troops.is_empty():
 				return {}
-			var alive = _muster(row[2], unit.troops)
+			var alive = _muster(row[2], unit.troops, legacy_muster)
 			if alive == null: return {}
 			unit.strength = alive
 			unit.spent = row[0]
@@ -314,7 +328,7 @@ func _decode(raw: Variant) -> Dictionary:
 	elif data.selected < 0:
 		return {}
 	var defense = Realm.Defense.new()
-	if not defense.decode(_template,data,raw.get("defense",{})): return {}
+	if not defense.decode(_template,data,raw.get("defense",{}),legacy_muster): return {}
 	data.defense=defense.encode()
 	# If interrupted by the OS in combat, restart at the last deployment.
 	var a: int = data.source
@@ -330,13 +344,14 @@ func _decode(raw: Variant) -> Dictionary:
 	return data
 
 # Validate one saved muster against its company list.
-func _muster(value: Variant, troops: Array) -> Variant:
+func _muster(value: Variant, troops: Array, legacy_muster := false) -> Variant:
 	if not _list(value, troops.size()): return null
 	var alive := []
 	for j in troops.size():
-		var full := int(_template.catalog.unit(troops[j]).count)
-		if not _number(value[j], 1, full): return null
-		alive.append(int(value[j]))
+		var unit: Dictionary = _template.catalog.unit(troops[j])
+		var saved_count := int(unit.get("previous_count", unit.count) if legacy_muster else unit.count)
+		if not _number(value[j], 1, saved_count): return null
+		alive.append(maxi(1, roundi(float(value[j]) * unit.count / saved_count)))
 	return alive
 
 func read_slot(slot: int) -> Dictionary:

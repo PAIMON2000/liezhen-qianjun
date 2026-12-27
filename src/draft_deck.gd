@@ -43,19 +43,19 @@ func _deploy_header_a(g) -> void:
 	if g._dragging_card(): return
 	if g.duel:
 		battle_text(g,g.w/2,79,168,"对方已锁定" if g.duel.other_locked else "对方布阵中",12)
-	var right: float = g.UI.content_bounds(g.w).end.x - INSET
-	var x := right - (124 if g.game.policies_enabled else 62)
-	_tool(g, "book", Rect2(x, 58, 62, 44), "图鉴")
-	if g.game.policies_enabled:
-		_tool(g, "policies", Rect2(x + 62, 58, 62, 44), "国策")
+	_tools(g)
 
 # Pennants are laid out before input boxes. Reserve the same footprint here.
 func _tag_hits_tools(g, rect: Rect2) -> bool:
 	if not compact_draft(g): return super(g, rect)
 	if g._dragging_card(): return false
-	var edge: float = g.UI.content_bounds(g.w).end.x - INSET
-	var width := 124 if g.game.policies_enabled else 62
-	return rect.intersects(Rect2(edge - width, 58, width, 44))
+	if battle_stats_available(g) and g.battle_stats_open and rect.intersects(battle_stats_overlay_bounds(g)): return true
+	if rect.intersects(g._reserved_overlay()): return true
+	if rect.intersects(budget_upgrade_bounds(g, g.UI.content_bounds(g.w))): return true
+	var boxes := battle_ribbon_layout(g)
+	for key in boxes:
+		if key != "menu" and rect.intersects(boxes[key]): return true
+	return false
 
 func show_range(g, center: Vector2, offsets: PackedVector2Array, reach: float, side: int, ready = true, facing := Vector2.ZERO, emphasized = true):
 	if not compact_draft(g):
@@ -67,22 +67,17 @@ func show_range(g, center: Vector2, offsets: PackedVector2Array, reach: float, s
 	if facing.length_squared() > 0: path.append(g.project(center))
 	path.append_array(g._range_outline(center, offsets, reach, facing))
 	var end: float = g.field.end.y - 3
-	var edge: float = g.UI.content_bounds(g.w).end.x - INSET - 126
+	var edge: float = g.UI.content_bounds(g.w).end.x - INSET - 2 * TOOL_WIDTH - ribbon.COLUMN_GAP - 2
+	var top := end
+	var boxes := battle_ribbon_layout(g)
+	for key in boxes:
+		if key != "menu": top = minf(top, boxes[key].position.y - 2)
 	var clip := PackedVector2Array([Vector2(0, 57)])
-	if not g._dragging_card():
-		clip.append_array(PackedVector2Array([Vector2(edge, 57), Vector2(edge, 103), Vector2(g.w, 103)]))
+	if top < end:
+		clip.append_array(PackedVector2Array([Vector2(g.w, 57), Vector2(g.w, top), Vector2(edge, top), Vector2(edge, end), Vector2(0, end)]))
 	else:
-		clip.append(Vector2(g.w, 57))
-	clip.append_array(PackedVector2Array([Vector2(g.w, end), Vector2(0, end)]))
+		clip.append_array(PackedVector2Array([Vector2(g.w, 57), Vector2(g.w, end), Vector2(0, end)]))
 	Marks.range_surface(g, path, Marks.RANGE_GOLD if side == 0 else Marks.RANGE_RED, ready, emphasized, clip)
-
-func _tool(g, key: String, box: Rect2, label: String) -> void:
-	g.buttons[key] = box
-	var c := box.get_center()
-	var pressed: bool = g.pressed_key == key and not g.moved
-	if pressed: c.y += 1
-	glyphs.draw(g, key, c - Vector2(16, 0), 18)
-	battle_text(g, c.x + 11, c.y + 5, 54, label, 13, WHEAT if pressed else BONE)
 
 func zone_surface(g, rect: Rect2, step: Vector2, side: int, color: Color, dragging: bool, pending: Vector2i):
 	if not compact_draft(g):
@@ -129,6 +124,10 @@ func _slot(g, box: Rect2, kind: int, chosen: bool) -> void:
 		battle_text(g, x + 7, y + 44, 16, "Ⅱ" if g.game.unit(kind).tier == 2 else "Ⅲ", 12, BONE)
 	if selected: glyphs.draw(g, "check", Vector2(x + 16, y + 5), 13)
 
+func budget_upgrade_bounds(g, bounds: Rect2) -> Rect2:
+	var tools_left: float = bounds.end.x - INSET - 2 * TOOL_WIDTH - ribbon.COLUMN_GAP
+	return Rect2(tools_left - 8 - 108, g.h - 110, 108, 44)
+
 func _budget(g, bounds: Rect2, projected: int) -> void:
 	var y: float = g.h - 82
 	var x := bounds.position.x
@@ -141,8 +140,8 @@ func _budget(g, bounds: Rect2, projected: int) -> void:
 	battle_text(g, x + 24 + span * 0.5, y + 5, span, money, 16, WHEAT)
 	income_float(g, x + 49, y + 5)
 	var total: int = g.game.armies[me].size()
-	battle_text(g, bounds.end.x - 145, y + 5, 86, "军团 %d/%d" % [total, g.game.company_limit(me)], 13, BONE)
-	var area := Rect2(bounds.end.x - INSET - 98, g.h - 110, 98, 44)
+	var area := budget_upgrade_bounds(g, bounds)
+	battle_text(g, area.position.x - 55, y + 5, 86, "军团 %d/%d" % [total, g.game.company_limit(me)], 13, BONE)
 	deploy_panels.append(area)
 	if cost > 0: g.buttons["upgrade"] = area
 	var label := "动员满级" if cost <= 0 else "动员 %d" % cost
@@ -154,9 +153,9 @@ func _budget(g, bounds: Rect2, projected: int) -> void:
 	if cost <= 0: tint = Color("ffe4a5")
 	var down: bool = g.pressed_key == "upgrade" and not g.moved
 	glyphs.draw(g, "muster", center + (Vector2.DOWN if down else Vector2.ZERO), 23, tint)
-	battle_text(g, center.x + 46, y + 5, 73, label, 14, WHEAT if ready else BONE)
+	battle_text(g, center.x + 46, y + 5, 79, label, 14, WHEAT if ready else BONE)
 	if ready and _glint > 0:
-		AT.Art.rule(g, area.position.x + 6, y + 10, 84, Color(AT.TITLE, _glint))
+		AT.Art.rule(g, area.position.x + 6, y + 10, 96, Color(AT.TITLE, _glint))
 
 func _action(g, key: String, box: Rect2, label: String, icon := "", primary := false, enabled := true) -> void:
 	if enabled: g.buttons[key] = box
@@ -246,6 +245,6 @@ func deploy_bar(g):
 		var bill: int = r.upkeep(r.player)-r.wage(r.army[g.game.city])+r.wage(g.game.roster())
 		hint = "日费 %d · 净%+d" % [bill,r.income(r.player)-bill]
 	if hint.is_empty(): return
-	var start := bounds.position.x + (128 if projected >= 0 else 80)
-	var available := bounds.end.x - 192 - start
-	battle_text(g, start + available * 0.5, y - 13, available, hint, 13, WHEAT if pending or g.notice_time > 0 else BONE)
+	var start := bounds.position.x + 8
+	var available: float = bounds.size.x - 2 * TOOL_WIDTH - ribbon.COLUMN_GAP - 18
+	battle_text(g, start + available * 0.5, y - 51, available, hint, 13, WHEAT if pending or g.notice_time > 0 else BONE)

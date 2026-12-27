@@ -10,14 +10,22 @@ const DAYS_KEPT = 31
 const DAY_SECONDS = 86400
 const CHINA_OFFSET = 8 * 3600
 const EXTRA_GOLD := 600
+const SCORE_VERSION := 2
+const SCORE_PATH := "user://lzqj_daily_v2.json"
+const MAX_STORED_SCORE := 1000000
+# The standard arena supplies all sixteen faction themes and a seeded field position.
+const FACTION_MAP := 1
 
 # day_key is the local challenge date in mainland China. A running game keeps
 # its original date, even across midnight. Refresh only upon entering the page.
 var day_key := ""
-var map_index := 0
+var map_index := FACTION_MAP
 var title := ""
 var budget := 0
 var score := 0
+var enemy_points := 0
+var survivor_points := 0
+var result_percent := 100
 var best := 0
 var attempts := 0
 var record := false
@@ -29,14 +37,14 @@ var _factions: Array = []
 var _extra_gold := 0
 var _last_game: WeakRef
 
-func _init(path: String = "user://lzqj_daily_v1.json") -> void:
+func _init(path: String = SCORE_PATH) -> void:
 	_store = Storage.new(path)
 	var data := _store.read_data()
-	if data.get("version") == 1 and data.get("scores") is Dictionary:
+	if data.get("version") == SCORE_VERSION and data.get("scores") is Dictionary:
 		for date in data.scores:
 			var entry = data.scores[date]
 			if date is String and date.length() == 10 and entry is Array and entry.size() == 2:
-				if Storage.whole(entry[0], 0, 1450) and Storage.whole(entry[1], 0, 1000000):
+				if Storage.whole(entry[0], 0, MAX_STORED_SCORE) and Storage.whole(entry[1], 0, 1000000):
 					_scores[date] = [int(entry[0]), int(entry[1])]
 	refresh()
 
@@ -62,8 +70,8 @@ func refresh(unix_time: int = -1) -> void:
 	var entry: Array = _scores.get(day_key, [0, 0])
 	best = entry[0]
 	attempts = entry[1]
-	map_index = (_day * 7 + 1) % Terrain.MAP_NAMES.size()
-	title = Terrain.MAP_NAMES[map_index] + " · 一战定胜负"
+	map_index = FACTION_MAP
+	title = Terrain.map_title(map_index) + " · 一战定胜负"
 	# Rotate the human command through all factions every sixteen dates.
 	var count := Pixels.NAMES.size()
 	var player := (_day * 5) % count
@@ -80,8 +88,7 @@ func create_game() -> Model:
 	game.factions = _factions.duplicate()
 	game.cfg.rounds = 1
 	game.tiers = [3, 3]
-	if map_index > 0:
-		game.features = Terrain.new(map_index)
+	game.features = Terrain.new(map_index)
 	# Both sides keep their preset and receive EXTRA_GOLD of reinforcement value.
 	# Presets can be rearranged but never sold for cash.
 	game.phase = "deploy"
@@ -96,6 +103,9 @@ func create_game() -> Model:
 	for company in game.armies[0]:
 		company.preset = true
 	score = 0
+	enemy_points = 0
+	survivor_points = 0
+	result_percent = 100
 	record = false
 	return game
 
@@ -153,13 +163,15 @@ func finish(game: Model) -> int:
 	var enemy_value := 0.0
 	var remaining := [0.0, 0.0]
 	for f in game.fighters:
+		if f.has("special"): continue
 		var price: float = game.unit(f.kind).cost
 		remaining[f.side] += price * f.company.alive / f.company.total
 		if f.side == 1:
 			enemy_value += price
-	score = 1000 if game.outcome == 0 else (500 if game.outcome == -1 else 0)
-	score += roundi(300.0 * remaining[0] / budget)
-	score += roundi(150.0 * (1.0 - remaining[1] / maxf(1.0, enemy_value)))
+	enemy_points = roundi(enemy_value if game.outcome == 0 else enemy_value - remaining[1])
+	survivor_points = roundi(remaining[0])
+	result_percent = 110 if game.outcome == 0 else (100 if game.outcome == -1 else 90)
+	score = roundi((enemy_points + survivor_points) * result_percent / 100.0)
 	record = score > best
 	best = maxi(best, score)
 	attempts += 1
@@ -168,7 +180,7 @@ func finish(game: Model) -> int:
 	keys.sort()
 	for i in maxi(0, keys.size() - DAYS_KEPT):
 		_scores.erase(keys[i])
-	_store.write_data({"version": 1, "scores": _scores})
+	_store.write_data({"version": SCORE_VERSION, "scores": _scores})
 	return score
 
 func storage_ok() -> bool:
@@ -222,7 +234,7 @@ func draw(g: Node2D) -> void:
 	g.draw_rect(Rect2(x + 14, y + 200, width - 28, 1), Color(177/255.0, 146/255.0, 92/255.0, 0.32))
 	g._text(x + 14, y + 220, 78, "挑战规则", 14, heading)
 	g._text(x + 100, y + 220, width - 112, "全军动员，预设可移不可卖。体力自动恢复，战至一方兵力归零。", 13)
-	g._text(x + 12, y + 246, width - 24, "胜 1000 分  ·  平 500 分  ·  剩余战力最多 300 分  ·  削弱对手最多 150 分", 14, g.DIM)
+	g._text(x + 12, y + 246, width - 24, "歼敌价值＋剩余价值 · 胜利按全歼 ×110% · 平局 ×100% · 失败 ×90%", 14, g.DIM)
 	var tip := "北京时间零点更新  ·  同日阵容固定  ·  可反复挑战"
 	if not _store.ok:
 		tip = "本机存储不可用，成绩仅在本次游戏有效"

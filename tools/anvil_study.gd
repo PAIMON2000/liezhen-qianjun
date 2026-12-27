@@ -9,7 +9,7 @@ func deploy(seed_id: int, side: int, front: int, route: String, wing: int, cover
 	game.phase = "deploy"
 	game.versus = true
 	game.tiers = [3, 3]
-	game.gold = [460, 460] if cover else [360, 360]
+	game.gold = [0, 0]
 	for team in 2:
 		var types := [0 if team == side else front, 3, 4]
 		var cells := [Vector2i(21,14), Vector2i(13,14), Vector2i(16,7)]
@@ -18,6 +18,7 @@ func deploy(seed_id: int, side: int, front: int, route: String, wing: int, cover
 			cells.append(Vector2i(21,7) if team == side and cover == 2 else Vector2i(18,14))
 		for i in types.size():
 			var k: int = types[i]
+			game.gold[team] += game.price(team, k)
 			var p: Vector2i = cells[i]
 			if team == 1: p.x = game.COLS - game.footprints[k].x - p.x
 			if wing < 0: p.y = game.ROWS - game.footprints[k].y - p.y

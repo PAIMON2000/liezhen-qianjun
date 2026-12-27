@@ -4,10 +4,10 @@ const CAP := 8
 const PITCH := 46
 const CONTROL_WIDTH := 148
 const ROW_STEP := 58
+const TOOL_WIDTH := 74
 var spread_rows: Array[Rect2] = []
 var open_id := -1
 var glyphs := preload("res://src/command_glyphs.gd").new()
-var portraits := {}
 
 func replay_deck(g) -> bool:
 	return AT.mist(g) and g.flow.replaying and g.game.phase == "battle"
@@ -41,6 +41,10 @@ var letters := RoundType.new()
 var helmets := preload("res://src/battle_helmets.gd").new()
 const CUT := Color("ec3324")
 const SHADE := Color("84766dd5")
+const LifeLossFx = preload("res://src/life_loss_fx.gd")
+var _life_fx_sim := 0
+var _life_fx_view := Vector2.ZERO
+var _life_fx_points := PackedVector2Array()
 
 func _caption(g) -> String:
 	if g.game.phase == "deploy" and (g.options.standard_ai(g) or g.duel):
@@ -98,24 +102,72 @@ func _round_strip(g, controls: Array) -> void:
 	for side in 2:
 		var dir := -1 if side == 0 else 1
 		var away: bool = side == 1 and g.pixels.factions[0] == g.pixels.factions[1]
-		if g.duel:
-			g._shield(cx+dir*72,side,10)
-			if g.game.cfg.life in [5,10]:
-				_lives(g, side, cx+dir*122, away)
-			else:
-				battle_text(g,cx+dir*122,35,60,str(g.game.life[side]),16)
-			continue
-		g.room.standard(g, g.pixels.factions[side], Vector2(cx + dir * 145, 13), 26, away)
-		var x := cx + dir * 88
+		var avatar: Vector2 = _round_avatar(g, side)
+		if not g.tutorial.lesson:
+			var flag := round_flag_box(g, side)
+			g.room.standard(g, g.pixels.factions[side], Vector2(flag.get_center().x, flag.position.y), flag.size.x, away)
+			_draw_player_avatar(g, side, avatar, away)
+		else:
+			g.room.standard(g, g.pixels.factions[side], Vector2(cx + dir * 145, 13), 26, away)
+		var x := cx + dir * (88 if g.tutorial.lesson else 77)
 		var limit := -1
 		if g.tutorial.uses_battle_hud() and g.game.opening_life.size() == 2:
 			limit = maxi(g.game.opening_life[side], g.game.life[side])
-		_lives(g, side, x, away, limit)
+		if not g.tutorial.lesson and int(g.game.cfg.life) not in [5, 10]:
+			battle_text(g, x, 35, 60, str(g.game.life[side]), 16)
+		else:
+			_lives(g, side, x, away, limit)
 	if g.tutorial.uses_battle_hud():
 		battle_text(g, cx, 23, 94, _caption(g), 15, WHEAT)
 		battle_text(g, cx, 43, 94, "演练结束" if g.tutorial.lesson.stage == "review" else _stage(g), 11)
 	else:
 		letters.draw(g, RoundType.title(g.game.round_no), 30, 1.0)
+	if g.in_result_hold() and g.life_loss_effect():
+		_draw_life_loss(g)
+
+
+func _round_avatar(g, side: int) -> Vector2:
+	return Vector2(g.w * 0.5 + (2 * side - 1) * 121, 26)
+
+
+func round_flag_box(g, side: int) -> Rect2:
+	return Rect2(g.w * 0.5 + (2 * side - 1) * 146 - 11, 13, 22, 27)
+
+
+func _draw_player_avatar(g, side: int, center: Vector2, away: bool) -> void:
+	if g.in_result_hold() and g.life_loss_effect() and g.game.outcome == 1 - side:
+		var since: float = g.life_loss_age() - LifeLossFx.IMPACT_AT
+		if since >= 0.0 and since < 0.20:
+			center.x += roundf(sin(since * 115.0) * (1.0 - since / 0.20) * 4.0)
+	var area := Rect2(center - Vector2(11, 11), Vector2(22, 22))
+	g.draw_rect(area.grow(1), Color("24180f"))
+	var portrait: Texture2D = null
+	if side == g._my_side() and g.ranks and g.ranks.sync:
+		portrait = g.ranks.sync.player_avatar
+	if portrait == null:
+		portrait = helmets.icon(g, g.pixels.factions[side], away)
+	g.draw_rect(area, Color("27302c"))
+	if portrait: g.draw_texture_rect(portrait, area, false)
+	g.draw_rect(area.grow(1), g.pixels.inks[side], false, 1.0)
+
+
+func _draw_life_loss(g) -> void:
+	var screen_size := Vector2(g.w, g.h)
+	var sim = g.game.sim
+	if _life_fx_sim != sim.get_instance_id() or _life_fx_view != screen_size:
+		_life_fx_sim = sim.get_instance_id()
+		_life_fx_view = screen_size
+		_life_fx_points.clear()
+		var window: Rect2 = unit_view(g)
+		var rise: float = g.Pixels.FIELD_EXTENT * g._unit_scale() * 0.42
+		for man in sim.men:
+			if man.hp <= 0: continue
+			var f: Dictionary = g.game.fighters[man.unit]
+			if f.company.concealed and f.side != g._my_side(): continue
+			var point: Vector2 = g.project(g._man_pos(man))
+			if window.has_point(point): _life_fx_points.append(point - Vector2(0, rise))
+	var age: float = g.life_loss_age()
+	LifeLossFx.draw(g, _life_fx_points, _round_avatar(g, 1 - g.game.outcome), age, g.pixels.inks[g.game.outcome])
 
 func _lives(g, side: int, x: float, away: bool, limit := -1):
 	var nation: int = g.pixels.factions[side]
@@ -123,7 +175,7 @@ func _lives(g, side: int, x: float, away: bool, limit := -1):
 	var total := int(g.game.cfg.life) if limit < 0 else limit
 	var lost := clampi(total - int(g.game.life[side]), 0, total)
 	var dir := 1 if side == 0 else -1
-	var size := 13.0 if g.duel else 16.0
+	var size := 16.0 if g.tutorial.lesson else 12.0
 	var s: float = g.scale.x
 	for i in total:
 		var col := i % 5
@@ -131,8 +183,9 @@ func _lives(g, side: int, x: float, away: bool, limit := -1):
 		var c := Vector2(x + dir * (col - (mini(total, 5) - 1) * 0.5)*(size+1), 30 if total <= 5 else 21 + row * 18)
 		var area := Rect2(((c - Vector2.ONE * size/2)*s).round()/s, Vector2.ONE * roundf(size*s)/s)
 		if side == 1: area.size.x *= -1
-		var fresh: bool = g.in_result_hold() and g.game.damage > 0 and g.game.outcome == 1 - side and i == lost - 1
+		var fresh: bool = g.in_result_hold() and g.game.damage > 0 and g.game.outcome == 1 - side and i >= maxi(0, lost - g.game.damage) and i < lost
 		var t: float = g.RESULT_HOLD_SECONDS - g.result_hold_left if fresh else 1.0
+		if fresh and g.life_loss_effect(): t = g.life_loss_age() - LifeLossFx.IMPACT_AT + 0.14
 		var struck := i < lost and t >= 0.26
 		g.draw_texture_rect(head, area, false, SHADE if struck else Color.WHITE)
 		if i < lost and t > 0.14: _strike(g, c, size, t)
@@ -219,25 +272,13 @@ func draw_orders(g, current: Dictionary):
 	g.draw_polyline(arrow,WHEAT,2)
 
 func _portrait(g, f: Dictionary, center: Vector2, tint: Color):
+	var extent := Pixels.CARD_EXTENT
 	if g.policy_field.Actors.is_actor(f):
-		g.policy_field.Actors.draw(g,f.special,center,16,false,false,tint,g.policy_field.Actors.IDLE)
+		var actor_extent: float = g.policy_field.Actors.extent_for(f.special, extent)
+		g.policy_field.Actors.draw(g,f.special,center,actor_extent,false,g.policy_field.away(g.game, f.side),tint,g.policy_field.Actors.IDLE)
 		return
-	var nation: int = g.pixels.factions[f.side]
-	var key := Vector2i(nation, f.kind)
-	if not portraits.has(key):
-		var row: int = g.Pixels.unit_row(f.kind, nation)
-		if row < 0: return
-		var region: Rect2i = g.Pixels.Frames.region(row, g.Pixels.Frames.IDLE, false, 32)
-		var atlas: Texture2D = g.pixels.poses[f.side]
-		var bounds := atlas.get_image().get_region(region).get_used_rect()
-		if not bounds.has_area(): return
-		portraits[key] = Rect2(Vector2(region.position + bounds.position), Vector2(bounds.size))
-	var source: Rect2 = portraits[key]
-	var s: float = g.scale.x
-	var dims: Vector2 = source.size
-	var size := (dims*minf(39/dims.x,32/dims.y)*s).round()
-	var corner := (center*s-size/2).round()
-	g.draw_texture_rect_region(g.pixels.poses[f.side],Rect2(corner/s,size/s),source,tint)
+	# Use the entire native frame, with the same extent for every kind.
+	g.pixels.paint(g, center, f.kind, f.side, extent, false, tint, Pixels.Frames.IDLE)
 
 func _card(g, f: Dictionary, box: Rect2):
 	var key := "company_"+str(f.id)
@@ -273,22 +314,30 @@ func _battle_controls(g) -> Array:
 	return [["menu",AT.menu_box(g),"菜单"]]
 
 func battle_ribbon_layout(g) -> Dictionary:
-	if not (active(g) or replay_deck(g)): return super(g)
+	var draft := compact_draft(g)
+	if not (draft or active(g) or replay_deck(g)): return super(g)
 	if g.tutorial.uses_battle_hud(): return {}
 	var boxes := {"menu": AT.menu_box(g)}
 	var edge: float = g.UI.content_bounds(g.w).end.x-1
 	var y: float = g.h-64
-	if not _expanded(g): return boxes
-	if not replay_deck(g): boxes["book"] = Rect2(edge-74,y-142,74,46)
-	if g.policies.can_view(g): boxes["policies"] = Rect2(edge-74,y-188,74,46)
-	boxes["toggle_flags"] = Rect2(edge-74,y-96,74,46)
-	if "chart_open" in g: boxes["mini_map"] = Rect2(edge-74,y-50,74,46)
-	if replay_deck(g): return boxes
+	if (draft and g._dragging_card()) or (not draft and not _expanded(g)): return boxes
+	var keys: Array = ["toggle_flags"]
+	if not replay_deck(g): keys.append("book")
+	if draft or g.policies.can_view(g): keys.append("policies")
+	if battle_stats_available(g): keys.append("battle_stats")
+	keys.append("toggle_marks")
+	if "chart_open" in g: keys.append("mini_map")
+	# Deployment and combat share the complete display column and its anchors.
+	var bottom := y - 4.0
+	boxes.merge(ribbon.tool_grid(keys, edge, bottom, 46.0))
+	if draft or replay_deck(g): return boxes
+	# Reserve the row immediately above the two groups for contextual commands.
+	var action_y: float = bottom - 3 * 46.0 - 2 * ribbon.ROW_GAP - 44.0 - 2.0
 	if not g.duel and g.paused and not g.undo_orders.is_empty():
-		boxes["undo"] = Rect2(edge-148,y-142,74,46)
+		boxes["undo"] = Rect2(edge - 2 * TOOL_WIDTH - ribbon.COLUMN_GAP, action_y, TOOL_WIDTH, 44)
 	var f: Dictionary = g.game.fighter(g.selected_id)
-	if g.input.can_guard(g,f) or g.input.can_extend_route(g,f):
-		boxes["route_append"] = Rect2(edge-148,y-96,74,46)
+	if g.input.can_guard(g,f) or g.input.can_pursue_route(g,f):
+		boxes["route_append"] = Rect2(edge - TOOL_WIDTH, action_y, TOOL_WIDTH, 44)
 	return boxes
 
 func _battle_obstacles(g, tight := false) -> Array:
@@ -313,9 +362,13 @@ func _tools(g):
 			battle_text(g,c.x,c.y+4,70,action,13,WHEAT)
 			continue
 		var name: String = {"undo":"撤回","toggle_flags":"军旗"}.get(key,ribbon.LABELS.get(key,""))
-		var highlighted: bool = down or (key=="toggle_flags" and g.flags_visible) or (key=="mini_map" and "chart_open" in g and g.chart_open)
-		glyphs.draw(g,key,c-Vector2(18,0),20)
-		battle_text(g,c.x+10,c.y+5,38,name,13,WHEAT if highlighted or key=="undo" else BONE)
+		var flags_shown: bool = g.deploy_flags_visible if compact_draft(g) else g.flags_visible
+		var highlighted: bool = down or (key=="toggle_flags" and flags_shown) or (key=="toggle_marks" and g.damage_marks_visible) or (key=="mini_map" and "chart_open" in g and g.chart_open) or (key=="battle_stats" and g.battle_stats_open)
+		var unavailable: bool = compact_draft(g) and ((key == "battle_stats" and not g.flow.has_previous_stats(g)) or (key == "policies" and not g.policies.can_view(g)))
+		if key == "toggle_marks": ribbon.draw_mark_icon(g, c - Vector2(18, 0), g.damage_marks_visible)
+		else: glyphs.draw(g,key,c-Vector2(18,0),20,Color("c5b8a6cf") if unavailable else Color.WHITE)
+		var ink := WHEAT if highlighted or key=="undo" else Color("cec6b6") if unavailable else BONE
+		battle_text(g,c.x+10,c.y+5,38,name,13,ink)
 
 func stamina_bounds(g) -> Rect2:
 	var area := super(g)
@@ -463,6 +516,10 @@ func battle_bar(g):
 	elif dragging_order(g) and g.input.can_drop_unit(g,g.drag_point):
 		if g.game.cp[g._my_side()]<=0: battle_text(g,g.w/2,76,160,"体力不足",12,WHEAT)
 		elif _route_detail!="": battle_text(g,g.w/2,76,270,_route_detail,11)
+	elif g.input.can_extend_route(g, g.game.fighter(g.selected_id)):
+		battle_text(g,g.w/2,76,300,"拖路线末端 + 续令 · 每段 1 点体力",12,WHEAT)
+	elif planning_orders(g) and g.game.round_no == 1:
+		battle_text(g,g.w/2,76,300,"点 ▶ 开战 · 拖部队下令消耗体力",12,WHEAT)
 	if g.duel:
 		var clock = g.duel.clock
 		var me: int = g._my_side()

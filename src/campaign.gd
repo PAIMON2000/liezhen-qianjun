@@ -38,6 +38,7 @@ const START_DEPLOY_ZOOM = 1.55
 const MAX_ZOOM = 3.5
 const RANGE_ARC = PI * 0.55
 const RESULT_HOLD_SECONDS := 1.0
+const LifeLossFx = preload("res://src/life_loss_fx.gd")
 const INCOME_SECONDS := 1.6
 
 var world
@@ -91,6 +92,8 @@ var font = SystemFont.new()
 var buttons = {}
 var flags = {}
 var flags_visible := true
+var deploy_flags_visible := true
+var damage_marks_visible := false
 var battle_tools_folded := false
 var locators = {}
 var deploy_tags = {}
@@ -117,8 +120,10 @@ var _result_hold_done_sim := 0
 var notice = ""
 var notice_time = 0.0
 var dialog = ""
+var battle_stats_open := false
 var battle_stats_side := 0
 var battle_stats_page := 0
+var battle_stats_metric := "dealt"
 var undo_orders = []
 var w: float
 var h: float
@@ -206,7 +211,7 @@ func _init_persistent_state() -> void:
 	options.setup(live)
 	career = preload("res://src/career.gd").new("user://lzqj_career_v1")
 	honors = preload("res://src/honors.gd").new(career, "user://lzqj_honors_v1" if live else "")
-	daily = preload("res://src/daily_challenge.gd").new("user://lzqj_daily_v1.json" if live else "")
+	daily = preload("res://src/daily_challenge.gd").new(preload("res://src/daily_challenge.gd").SCORE_PATH if live else "")
 	archive = preload("res://src/battle_archive.gd").new("user://lzqj_history_v1.json" if live else "")
 	battle_resume = preload("res://src/battle_resume.gd").new("user://lzqj_battle_resume_v1.json" if live else "")
 	ranks.setup(career, daily)
@@ -292,6 +297,7 @@ func _process(delta):
 	if room == null or home == null or renderer == null:
 		set_process(false)
 		return
+	if game.phase == "opening": battle_stats_open = false
 	if metrics.bridge: metrics.frame(self)
 	renderer.tick_card_hint(self, delta)
 	if world != null and world.auto_battle != null:
@@ -318,7 +324,7 @@ func _process(delta):
 		smooth_redraw = net_smooth.tick(delta)
 	if dialog == "support":
 		support.tick()
-	if ranks.tick(delta) and dialog == "ranks":
+	if ranks.tick(delta) and (dialog == "ranks" or game.phase in ["deploy", "battle", "result"]):
 		queue_redraw()
 	if dialog == "book" and book.animate(delta):
 		queue_redraw()
@@ -433,6 +439,13 @@ func result_pose_tick() -> int:
 	if game == null or game.sim == null:
 		return 0
 	return game.sim.tick + roundi((RESULT_HOLD_SECONDS - result_hold_left) * Model.HZ)
+
+func life_loss_effect() -> bool:
+	return game != null and game.phase == "result" and game.damage > 0 and game.outcome >= 0 \
+		and not world and not tutorial.lesson and not flow.daily_active and not flow.replaying
+
+func life_loss_age() -> float:
+	return LifeLossFx.DURATION * clampf(1.0 - result_hold_left / RESULT_HOLD_SECONDS, 0.0, 1.0)
 
 func _start_result_hold() -> void:
 	if metrics.bridge: metrics.end_battle(self)

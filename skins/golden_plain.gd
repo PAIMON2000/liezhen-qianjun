@@ -121,8 +121,8 @@ func _ground():
 			landscape.oak_trial.detail(self,game.features,arena)
 	elif landscape.ground_cached:
 		landscape.regional.detail(self, arena)
-	var wash: Rect2 = Rect2(0, 0, w, h) if game.phase == "battle" else view
-	draw_rect(wash,Color("0a232013"))
+	# The same low-contrast wash extends under the HUD at every zoom.
+	draw_rect(Rect2(0, 0, w, h), Color("0a232013"))
 	if game.phase == "deploy":
 		var cell = hover_cell if _dragging_card() else preview
 		if cell != NO_CELL:
@@ -134,6 +134,9 @@ func _terrain():
 	_ground()
 
 func _unhandled_input(event):
+	if input.deploy_drag_held(self):
+		super(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_F6,KEY_F7,KEY_F8]:
 		if game.features and landscape and landscape.oak_trial.active(game.features.map_index) and game.phase in ["deploy","battle"] and dialog == "" and not settings_open and not tutorial.lesson:
 			var names: Array = room.CIVILIZATIONS
@@ -142,7 +145,7 @@ func _unhandled_input(event):
 			_refresh_map()
 			_notify(("林堡 · 跟随主队 " if _fort_override.is_empty() else "林堡 · ") + _fort_faction())
 			return
-	if game.phase == "battle" and dialog == "" and not settings_open and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+	if (game.phase == "battle" or renderer.deployment_tools(self)) and dialog == "" and not settings_open and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		_command("mini_map")
 		return
 	super(event)
@@ -183,12 +186,18 @@ func _encounter(town = -1):
 
 func _command(key: String):
 	if key in ["mini_map", "toggle_flags", "tools_fold", "tools_unfold"]:
-		if game.phase != "battle" or tutorial.lesson or settings_open or dialog != "": return
+		var draft: bool = renderer.deployment_tools(self)
+		if (game.phase != "battle" and not draft) or tutorial.lesson or settings_open or dialog != "": return
 		if duel and online_panel.blocks(self): return
-		if battle_tools_folded and key in ["mini_map", "toggle_flags"]: return
+		if draft and (key in ["tools_fold", "tools_unfold"] or _dragging_card() or policies.pending(self)): return
+		if not draft and battle_tools_folded and key in ["mini_map", "toggle_flags"]: return
 		match key:
-			"mini_map": chart_open = not chart_open
-			"toggle_flags": flags_visible = not flags_visible
+			"mini_map":
+				chart_open = not chart_open
+				if chart_open: battle_stats_open = false
+			"toggle_flags":
+				if draft: deploy_flags_visible = not deploy_flags_visible
+				else: flags_visible = not flags_visible
 			"tools_fold":
 				battle_tools_folded = true
 				chart_open = false
@@ -197,7 +206,11 @@ func _command(key: String):
 		queue_redraw()
 		return
 	if key == "zoom_fit": chart_open = false
+	var was_draft: bool = renderer.deployment_tools(self)
+	var previous_game = game
 	super(key)
+	if was_draft and (game != previous_game or game.phase != "deploy" or _on_map()): chart_open = false
+	if key == "battle_stats" and battle_stats_open: chart_open = false
 	if game.phase == "opening" and room.picker != "map" and not duel and (not world or world.r.source < 0):
 		if (game.features.map_index if game.features else 0) != room.map_index:
 			game.features = Features.new(room.map_index) if room.map_index > 0 else null
@@ -240,7 +253,6 @@ func _chart_toggle() -> Rect2:
 	return renderer.battle_ribbon_layout(self)["mini_map"]
 
 func _reserved_overlay() -> Rect2:
-	if game.phase != "battle" or tutorial.lesson: return Rect2()
 	# Menu and tools are individual obstacles. Their bounding union would hide the battlefield.
 	return _chart().grow(4) if _chart_visible() else Rect2()
 
@@ -253,7 +265,8 @@ func _chart() -> Rect2:
 	return Rect2(UI.content_bounds(w).position.x + 4, roundf((top + bottom - height) * 0.5), height * aspect, height)
 
 func _chart_visible() -> bool:
-	return chart_open and not renderer.dragging_order(self) and game.phase == "battle" and not tutorial.lesson and not (duel and online_panel.blocks(self))
+	var draft: bool = renderer.deployment_tools(self) and not _dragging_card()
+	return chart_open and (game.phase == "battle" or draft) and not renderer.dragging_order(self) and not tutorial.lesson and not (duel and online_panel.blocks(self))
 
 func _mini(box: Rect2, p: Vector2) -> Vector2:
 	return box.position + box.size * (p - game.BATTLEFIELD.position) / game.BATTLEFIELD.size
@@ -278,8 +291,8 @@ func _sync_battle_flags() -> void:
 func _board():
 	_sync_battle_flags()
 	super()
-	if game.phase != "battle" or tutorial.lesson: return
 	if _chart_visible(): _draw_chart()
+	if game.phase != "battle" or tutorial.lesson: return
 	if battle_tools_folded or renderer.dragging_order(self): return
 	buttons["toggle_flags"] = _flags_button()
 	buttons["mini_map"] = _chart_toggle()
@@ -295,6 +308,7 @@ func draw_chart_ground(box: Rect2) -> void:
 func _draw_chart() -> void:
 	var box = _chart()
 	draw_chart_ground(box)
+	if game.phase == "deploy": renderer.deploy_panels.append(box.grow(3))
 	for side in 2:
 		var zone: Rect2 = game.zone(side)
 		var zone_box := Rect2(_mini(box, zone.position), _mini(box, zone.end) - _mini(box, zone.position))
@@ -304,6 +318,15 @@ func _draw_chart() -> void:
 	var camera = Rect2(edge, _mini(box, unproject(field.end)) - edge).intersection(box)
 	draw_rect(camera,Color("ffffff18"))
 	Marks.corners(self, camera, Marks.RANGE_GOLD, 5.0, 0.85)
+	if game.phase == "deploy":
+		for side in 2:
+			for company in game.armies[side]:
+				var center: Vector2 = game.center(side, company.kind, company.cell, int(company.get("rot", 0)), int(company.get("density", 0)))
+				var p := _mini(box, center)
+				Marks.disc(self, p, 2, INK)
+				Marks.disc(self, p, 1, pixels.inks[side])
+				if company.id == selected_id: Marks.corners(self, Rect2(p - Vector2.ONE * 5, Vector2.ONE * 10), Marks.RANGE_GOLD, 2.0, 0.85)
+		return
 	for f in game.fighters:
 		if f.company.alive<=0 or (f.side != _my_side() and f.company.concealed): continue
 		var p = _mini(box, f.company.center)
@@ -313,6 +336,11 @@ func _draw_chart() -> void:
 
 func _travel_chart(local: Vector2):
 	var box = _chart()
+	if game.phase == "deploy":
+		var uv = ((local-box.position)/box.size).clamp(Vector2.ZERO,Vector2.ONE)
+		var world = game.BATTLEFIELD.position+uv*game.BATTLEFIELD.size
+		_pan(_view_rect().get_center()-project(world))
+		return
 	# Avoid subpixel drift after converting a centre tap through viewport scaling.
 	if local.distance_to(box.get_center()) < 0.5:
 		_pan(-camera_pan)

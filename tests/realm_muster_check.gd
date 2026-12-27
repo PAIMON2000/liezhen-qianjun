@@ -28,6 +28,9 @@ func _bearer() -> void:
 	_check(r.standard_bearer(0) == pool[0], "largest purchase share carries the banner")
 	r.army[0] = [pool[2], pool[1]]
 	_check(r.standard_bearer(0) == pool[2], "single most valuable company carries the banner")
+	# Force an exact 3:2 price tie independently of live recruitment prices.
+	r.catalog.unit(pool[0]).cost = 100
+	r.catalog.unit(pool[1]).cost = 150
 	r.army[0] = [pool[0], pool[0], pool[0], pool[1], pool[1]]
 	_check(r.standard_bearer(0) == pool[1], "a share tie goes to the higher unit price")
 	var other := Realm.new()
@@ -73,20 +76,20 @@ func _tech() -> void:
 	r.pick(0)
 	var pool: Array = r.kinds(0)
 	_check(r.reason(0, [pool[3]]) == "需升本 · 主力", "map recruitment honours the tech tier")
-	r.money[0] = 2000
+	r.money[0] = 2200
 	var edit := Battle.new()
 	edit.prepare(r, 0)
-	_check(edit.tiers[0] == 1 and edit.upgrade_cost(0) == 1500, "realm mobilization is far pricier than the arena")
+	_check(edit.tiers[0] == 1 and edit.upgrade_cost(0) == 1800, "realm mobilization is far pricier than the arena")
 	var cell: Vector2i = edit.align_deployment_cell(pool[3], Vector2.ZERO)
 	_check(edit.buy(0, pool[3], cell).begins_with("需动员"), "tier two stays locked before mobilization")
 	_check(edit.can_upgrade(0) and edit.upgrade(0), "mobilize once for the whole faction")
-	_check(edit.tiers[0] == 2 and r.tech[0] == 2 and r.money[0] == 500, "mobilization pays immediately")
+	_check(edit.tiers[0] == 2 and r.tech[0] == 2 and r.money[0] == 400, "mobilization pays immediately")
 	_check(edit.buy(0, pool[3], edit.nearest_deployment_cell(0, pool[3], cell)) == "", "tier two unlocks after mobilization")
 	edit.rollback()
-	_check(r.tech[0] == 1 and r.money[0] == 2000, "cancelling an edit rolls back mobilization")
+	_check(r.tech[0] == 1 and r.money[0] == 2200, "cancelling an edit rolls back mobilization")
 	r.tech[0] = 2
-	r.money[0] = 4000
-	_check(r.upgrade_tech(0) and r.tech[0] == 3 and r.money[0] == 400, "elite mobilization costs 3600")
+	r.money[0] = 4600
+	_check(r.upgrade_tech(0) and r.tech[0] == 3 and r.money[0] == 400, "elite mobilization costs 4200")
 	_check(not r.upgrade_tech(0), "no fourth tier")
 	var scheduled := Realm.new()
 	scheduled.pick(0)

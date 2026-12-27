@@ -51,9 +51,9 @@ const LINKS = [
 const ROSTER = [4,0,1,6,5,2,3,7,8,9,10,11,12,13,14,15]
 const SLOTS = preload("res://src/campaign_model.gd").MAX_COMPANIES
 const LIMIT = 5
-const TAX = 24
-const MAJOR_TAX = 36
-const MINOR_TAX = 21
+const TAX = 34
+const MAJOR_TAX = 54
+const MINOR_TAX = 30
 enum Settlement { CITY, VILLAGE_A, VILLAGE_B, VILLAGE_C, FERRY }
 const SETTLEMENT_NAMES = ["主城", "村庄 A", "村庄 B", "村庄 C", "渡口"]
 const DIFFICULTIES = ["休闲", "标准", "困难"]
@@ -67,7 +67,7 @@ const STRATEGY_NAMES = ["指挥若定", "富国强兵", "收拢残部"]
 const STRATEGY_DETAILS = ["体力上限 +1 格", "每级税收 +10%", "每级补员费用 −15%"]
 # Realm mobilization costs far more than an arena tier-up. AI factions unlock
 # the same tiers on a calendar schedule so both sides progress together.
-const TECH_COST = [0, 1500, 3600, 0]
+const TECH_COST = [0, 1800, 4200, 0]
 const AI_TECH_DAYS = [[0, 30, 65], [0, 25, 55], [0, 20, 45]]
 # Understrength companies recover a tenth of their full muster each day.
 const RECOVER_PERCENT = 10

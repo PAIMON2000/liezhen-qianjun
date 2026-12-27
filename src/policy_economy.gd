@@ -98,7 +98,7 @@ static func policy_income(game, side: int, target_round: int) -> int:
 # These offers are flat amounts off the first eligible recruit. Reconstructing
 # their owner from roster order makes a draft with undo replayable without an
 # extra peer-supplied "discount used" flag.
-static func first_discount(game, side: int, kind: int) -> int:
+static func first_discount(game, side: int, kind: int, preview_slot := -1) -> int:
 	var unit: Dictionary = game.unit(kind)
 	var faction: String = game.faction_id(side)
 	if faction == "crowns" and unit.tier == 2:
@@ -108,7 +108,8 @@ static func first_discount(game, side: int, kind: int) -> int:
 		return 15
 	if not game.policies_enabled and game.faction_passives_enabled:
 		return 0
-	if game.policy[side] != ECONOMY:
+	var selected: int = game.policy[side] if preview_slot < 0 else preview_slot
+	if selected != ECONOMY:
 		return 0
 	match faction:
 		"gaul":
@@ -121,22 +122,23 @@ static func first_discount(game, side: int, kind: int) -> int:
 				return int(unit.cost)
 	return 0
 
-static func first_eligible(game, side: int, excluded_id: int = -1) -> Dictionary:
+static func first_eligible(game, side: int, excluded_id: int = -1, preview_slot := -1) -> Dictionary:
 	for c in game.armies[side]:
-		if c.round == game.round_no and c.id != excluded_id and not c.get("permanent", false) and first_discount(game, side, c.kind) > 0:
+		if c.round == game.round_no and c.id != excluded_id and not c.get("permanent", false) and first_discount(game, side, c.kind, preview_slot) > 0:
 			return c
 	return {}
 
-static func price(game, side: int, kind: int) -> int:
+static func price(game, side: int, kind: int, preview_slot := -1) -> int:
 	var unit: Dictionary = game.unit(kind)
 	var cost := int(unit.cost)
 	var faction: String = game.faction_id(side)
 	if faction == "peacock" and unit.tier == 3:
 		return cost - floori(cost * 0.08)
-	if faction == "khanate" and game.policies_enabled and game.policy[side] == ECONOMY and mounted(game.cfg, unit):
+	var selected: int = game.policy[side] if preview_slot < 0 else preview_slot
+	if faction == "khanate" and game.policies_enabled and selected == ECONOMY and mounted(game.cfg, unit):
 		return roundi(cost * 0.8)
-	var discount := first_discount(game, side, kind)
-	if discount > 0 and first_eligible(game, side).is_empty():
+	var discount := first_discount(game, side, kind, preview_slot)
+	if discount > 0 and first_eligible(game, side, -1, preview_slot).is_empty():
 		return maxi(0, cost - discount)
 	return cost
 

@@ -23,7 +23,7 @@ const FORT_WALLS = [
 const AUTUMN_CROWN_SIZE := Vector2(191, 83)
 const AUTUMN_WALL_SIZE := Vector2(213, 40)
 const AUTUMN_WALL_ROWS := 2
-# Keep 11 entries: daily challenge indexes MAP_NAMES by (_day * 7 + 1) % size.
+# Keep the established map indices for existing battles, replays and saves.
 # Competitive variants live outside this list at map_index 10 (Linbao) or 100 + base.
 const MAP_NAMES = ["空地","林堡","绯樱山道","橡泉密林","照川山河","霜鸦峡湾","日轮遗迹","紫曜海岸","苍狼原野","莲华秘境","林堡·竞技"]
 const COMP_DATA_PATH = "res://data/comp_maps.json"

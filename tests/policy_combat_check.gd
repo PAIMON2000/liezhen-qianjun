@@ -192,6 +192,7 @@ func structures() -> void:
 func wonders() -> void:
 	var sim = setup(1, 0).sim
 	check(sim.army[1].total == 1 and sim.policy.wonders[0] == "gaul", "saint")
+	check(sim.army[1].max_hp == 7000 and sim.army[1].men[0].hp == 7000 and sim.army[1].power == 380, "saint health and attack")
 	check(is_equal_approx(sim.army[1].speed, 18.0), "saint proportional march speed")
 	sim.pending[0] = 100
 	sim.policy.resolve(sim)
@@ -213,14 +214,49 @@ func wonders() -> void:
 	sim = game.sim
 	check(sim.split == 2 and sim.team_count == 6 and game.armies[0].size() == 1, "temporary companies")
 	var shadow = game.fighter(10000).company
-	check(is_equal_approx(shadow.max_hp, 0.3 * sim.army[0].max_hp) and is_equal_approx(shadow.power, 0.3 * sim.army[0].power), "shadow inherits health and attack")
+	check(is_equal_approx(shadow.max_hp, 4.0 * sim.army[0].max_hp) and is_equal_approx(shadow.power, 1.5 * sim.army[0].power), "first-tier shadow inherits calibrated health and attack")
 	check(not game.order(1, 10010, Vector2(100, 120)), "decoys cannot take orders")
-	sim.pending[game.fighter(10010).company.men[0].id] = 1
+	var lure = game.fighter(10010).company
+	var decoy = lure.men[0]
+	var donor = sim.army[sim.split]
+	check(is_equal_approx(lure.max_hp, 2.4 * donor.max_hp) and is_equal_approx(decoy.hp, lure.max_hp) and lure.power == 0, "first-tier decoy has calibrated donor health, no attack")
+	sim.pending[decoy.id] = decoy.hp - 1
 	sim._resolve()
-	check(game.fighter(10010).company.alive == 0, "decoy vanishes on damage")
-	sim.tick = 4 * sim.hz
+	check(absf(decoy.hp - 1.0) < 0.001, "decoy survives nonlethal damage")
+	sim.pending[decoy.id] = decoy.hp + 0.01
 	sim._resolve()
-	check(game.fighter(10012).company.alive == 0, "remaining decoys expire")
+	check(lure.alive == lure.total - 1 and lure.men[1].hp == lure.max_hp, "only the depleted decoy vanishes")
+	sim.tick = 45 * sim.hz - 1
+	sim._resolve()
+	check(lure.alive == lure.total - 1 and game.fighter(10012).company.alive > 0, "remaining first-tier decoys persist until 45 seconds")
+	sim.tick += 1
+	sim._resolve()
+	for i in 3:
+		check(game.fighter(10010 + i).company.alive == 0, "all remaining first-tier decoys expire at 45 seconds")
+	check(donor.alive == donor.total, "expiry leaves donor intact")
+	game = setup(24, 0, 64, 0)
+	sim = game.sim
+	donor = sim.army[sim.split]
+	lure = game.fighter(10010).company
+	lure.center = donor.center
+	var friend = donor.men[0]
+	var before_friend: float = friend.hp
+	var before_lure: float = lure.men[0].hp
+	sim.queue_damage(0, friend, 100.0 + donor.armor)
+	sim._resolve()
+	check(is_equal_approx(before_friend - friend.hp, 85.0) and is_equal_approx(before_lure - lure.men[0].hp, 15.0), "decoy spends its own health to protect the nearby donor")
+	check(is_equal_approx(sim.stat_dealt[0], 100.0), "redirected damage preserves attacker attribution")
+	game = setup(66, 0, 1, 1, 71)
+	sim = game.sim
+	var first_lure = game.fighter(10000).company
+	var third_lure = game.fighter(10001).company
+	check(is_equal_approx(third_lure.max_hp, 3.5 * game.unit(71).hp), "third-tier artillery decoy has calibrated health multiplier")
+	sim.tick = 45 * sim.hz
+	sim._resolve()
+	check(third_lure.alive == 0 and first_lure.alive == first_lure.total and game.fighter(10002).company.alive > 0, "mixed donor decoys expire at individual times")
+	sim.tick = 50 * sim.hz
+	sim._resolve()
+	check(first_lure.alive == 0 and game.fighter(10002).company.alive == 0, "lower-tier decoys expire separately")
 	game = setup(59, 0)
 	check(game.sim.army[0].center.x > game.zone(0).end.x and not game.armies[0][0].has("pos"), "one horse archer flanks without moving saved draft")
 	sim = setup(73, 0, 73, 0).sim
@@ -251,7 +287,7 @@ func wonders() -> void:
 	game = setup(80, 0)
 	sim = game.sim
 	var elephant = game.fighter(10000).company
-	check(elephant.total == 1 and elephant.trample and is_equal_approx(elephant.max_hp, game.unit(87).hp * 2.5), "one white elephant")
+	check(elephant.total == 1 and elephant.trample and is_equal_approx(elephant.max_hp, game.unit(87).hp * 10.5) and is_equal_approx(elephant.power, game.unit(87).power * 1.5), "one white elephant")
 	sim.army[sim.split].alive = 0
 	game._finish()
 	check(game.damage == 1, "special fighters have no settlement damage")
@@ -500,6 +536,29 @@ func siege_structures() -> void:
 		sim.step()
 		if not tower.alive: break
 	check(tower.hp < hp_start and not tower.alive, "cannon fire destroys arrow tower")
+
+	# A cannon impact on a structure still produces the same local blast.
+	game = setup(14, 0, 34, 0)
+	sim = game.sim
+	policy = sim.policy
+	tower = _first_site(policy, 1, "victoria")
+	var gun_company = sim.army[0]
+	var gun = gun_company.men[0]
+	var ally = gun_company.men[1]
+	var rival = sim.army[sim.split].men[0]
+	gun.pos = tower.pos - Vector2(20, 0)
+	ally.pos = tower.pos + Vector2(0, 5)
+	rival.pos = tower.pos
+	gun_company.ballistic_spread = 0
+	gun_company.armor = 0
+	sim.army[sim.split].armor = 0
+	sim.live.assign([gun, ally, rival])
+	hp_start = tower.hp
+	sim._launch(gun, rival, gun_company, 80.0, 20.0)
+	sim.tick = sim.missiles[0].arrival
+	sim._resolve_missiles()
+	check(is_equal_approx(tower.hp, hp_start - 80.0) and sim.missiles.is_empty(), "cannon impact damages structure and ends flight")
+	check(is_equal_approx(sim.pending[ally.id], 80.0) and is_equal_approx(sim.pending[rival.id], 80.0), "cannon structure blast damages both nearby sides at full power")
 
 	# Incidental catapult splash also hurts enemy sites.
 	game = setup(6, 0, 34, 0)

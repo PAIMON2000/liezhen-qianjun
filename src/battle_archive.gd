@@ -164,6 +164,12 @@ func _payload(row: Dictionary) -> Array:
 	var values := []
 	for field in SHARE_FIELDS:
 		values.append(_canonical(row[field]))
+	# Commands are replayed through Vector2. Normalize their coordinates to that
+	# precision so a JSON round-trip cannot turn an identical order into a new replay.
+	for order in values[SHARE_FIELDS.find("orders")]:
+		var point := Vector2(order[3], order[4])
+		order[3] = _canonical(point.x)
+		order[4] = _canonical(point.y)
 	# Offset points (+64, above the 0..32 legacy range) tags a stamina replay
 	# without changing code length or prefix.
 	if row.get("stamina", false):

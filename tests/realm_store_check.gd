@@ -34,6 +34,29 @@ func _initialize() -> void:
 
 func _run() -> bool:
 	var store := Store.new("")
+	_check(store._muster([6, 3, 10, 5, 4], [31, 31, 15, 15, 87], true) == [4, 2, 12, 6, 3], "old full and wounded companies scale with new muster")
+	_check(store._muster([1, 1], [39, 111], true) == [1, 1], "a surviving engine remains alive after conversion")
+	_check(store._muster([6], [31]) == null and store._muster([7], [31], true) == null, "validate against the saved muster limit")
+	var checkpoint := Store.new("")
+	var legacy := Realm.new()
+	legacy.start_ember(1, 1)
+	var home: int = legacy.capitals[1]
+	legacy.army[home] = [31, 31]
+	legacy.strength[home] = [4, 2]
+	legacy.cells[home] = []
+	_check(checkpoint.save(0, legacy), "create in-memory muster checkpoint")
+	var saved: Dictionary = JSON.parse_string(checkpoint._read(0))
+	saved.erase("muster_revision")
+	# All other towns in this fixture also need their original muster limits.
+	for city in legacy.army.size():
+		for j in legacy.army[city].size():
+			var template: Dictionary = legacy.catalog.unit(legacy.army[city][j])
+			saved.strength[city][j] = template.get("previous_count", template.count)
+	saved.strength[home] = [6, 3]
+	checkpoint._write(0, JSON.stringify(saved))
+	legacy.strength[home] = []
+	_check(checkpoint.restore(0, legacy) and legacy.strength[home] == [4, 2], "restore old v6 knights at full and half strength")
+	_check(checkpoint.save(0, legacy) and checkpoint.read_slot(0).strength[home] == [4, 2], "resaving will not migrate the same troops twice")
 	var stub := Stub.new()
 	var fresh := View.new(store)
 	_check(not fresh.choosing_slot and fresh.difficulty == 1, "empty storage starts on normal picker")

@@ -81,7 +81,8 @@ func check_city_policy_preview():
 	city.home.notice_open = false
 	city.sound.muted = true
 	var layout: Dictionary = city.renderer.battle_ribbon_layout(city)
-	check(layout.has("policies") and layout.policies.end.y == layout.book.position.y, "city policy tool above book")
+	var gap := preload("res://src/battle_ribbon.gd").ROW_GAP
+	check(layout.has("policies") and layout.has("book") and layout.policies.position.x == layout.book.position.x and is_equal_approx(layout.policies.end.y + gap, layout.book.position.y), "city policy tool above book with shared row gap")
 	city._command("policies")
 	check(city.dialog == "policies", "city opens shared policies overview")
 	for col in city.policies.detail_columns(city):

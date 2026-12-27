@@ -129,6 +129,8 @@ func _prepare_flank() -> void:
 	game.unit(7).spacing = 15
 	game.footprints[7] = Vector2i(4, 9)
 	game.unit(31).count = 15
+	game.unit(31).hp = 548
+	game.unit(31).power = 102.86
 	game.unit(31).files = 5
 	game.unit(31).spacing = 20
 	game.footprints[31] = Vector2i(4, 7)
@@ -291,9 +293,11 @@ func start_route(index: int) -> bool:
 	trial.phase = "deploy"
 	trial.versus = true
 	trial.tiers = [3, 3]
-	trial.gold = [360, 360]
+	trial.gold = [0, 0]
 	for side in 2:
 		var kinds := [GUARD if side == 0 else PIKE, BOW, ENEMY_RIDER]
+		for kind in kinds:
+			trial.gold[side] += trial.price(side, kind)
 		for slot in kinds.size():
 			var kind: int = kinds[slot]
 			var cell: Vector2i = [Vector2i(21, 14), Vector2i(13, 14), Vector2i(16, 7)][slot]

@@ -73,7 +73,38 @@ func run() -> void:
 	await button("home_daily_play")
 	_audit("draft")
 	check(g.game != original and g.game.phase == "deploy", "daily deployment")
-	check(g.game.armies[1].size() > 4 and g.game.gold[0] == 600 and g.deploy_overview, "reinforced enemy and 600 gold")
+	var draft_tools: Dictionary = g.buttons.duplicate()
+	for key in ["book", "toggle_flags", "mini_map"]:
+		check(draft_tools.has(key), "daily draft tool " + key)
+	await button("toggle_flags")
+	check(not g.deploy_flags_visible and g.deploy_tags.is_empty(), "daily draft flags hide pennants")
+	await button("toggle_flags")
+	check(g.deploy_flags_visible and not g.deploy_tags.is_empty(), "daily draft flags restore pennants")
+	await button("mini_map")
+	check(g._chart_visible(), "daily draft minimap opens")
+	var draft_center: Vector2 = g.deploy_center
+	var draft_overview: bool = g.deploy_overview
+	var draft_shift: float = g.deploy_shift
+	var chart: Rect2 = g._chart()
+	await tap(chart.position + chart.size * Vector2(0.25, 0.5))
+	check(not g.deploy_center.is_equal_approx(draft_center), "daily draft minimap pans deployment camera")
+	g.deploy_center = draft_center
+	g.deploy_overview = draft_overview
+	g.deploy_shift = draft_shift
+	g._layout()
+	await RenderingServer.frame_post_draw
+	await button("mini_map")
+	check(not g._chart_visible(), "daily draft minimap closes")
+	check(g.game.features != null and g.game.features.map_index == g.daily.FACTION_MAP and g.landscape.terrain == g.game.features, "daily enters the faction battlefield and refreshes the scene")
+	check(g.landscape.oak_trial.faction == g.Pixels.NAMES[g.game.factions[0]], "daily scene uses the assigned player faction theme")
+	var daily_offset: Vector2 = g.game.arena_offset
+	check(daily_offset.length() >= g.game.ARENA_MIN_SHIFT, "daily arena is randomly positioned")
+	var spent := 0
+	for reinforcement in g.game.armies[1].slice(3):
+		spent += g.game.price(1, reinforcement.kind)
+	var cheapest: int = g.game.recruits(1).map(func(k): return g.game.price(1, k)).min()
+	check(spent > 0 and spent <= g.daily.EXTRA_GOLD and g.daily.EXTRA_GOLD - spent < cheapest, "enemy uses affordable reinforcements")
+	check(g.game.gold[0] == g.daily.EXTRA_GOLD and g.deploy_overview, "daily 600 gold and deployment overview")
 	check(g.game.deployment_tile() == Vector2i(4, 4), "entering daily through the menu uses merged squares")
 	for side in 2:
 		for company in g.game.armies[side]:
@@ -93,6 +124,8 @@ func run() -> void:
 	check(g.game.phase == "battle" and g.paused, "start paused")
 	_audit("daily_battle")
 	if g.buttons.has("tools_unfold"): await button("tools_unfold")
+	for key in ["book", "toggle_flags", "mini_map"]:
+		check(g.buttons.has(key) and g.buttons[key] == draft_tools[key], "daily battle tool shares draft position " + key)
 	await button("toggle_flags")
 	var id: int = g.game.armies[0][0].id
 	await drag_unit(id, g.project(Vector2(610, 325) + g.game.arena_offset))
@@ -119,8 +152,11 @@ func run() -> void:
 	check(bridge.sent.size() == 1 and int(bridge.sent[0].get("daily", 0)) == g.daily.best, "daily settlement submits best score")
 	var result = g.game
 	var score = g.daily.score
+	var breakdown := [g.daily.enemy_points, g.daily.survivor_points, g.daily.result_percent]
+	check(score == roundi((breakdown[0] + breakdown[1]) * breakdown[2] / 100.0), "result score matches displayed breakdown")
 	await button("review_round")
 	check(g.flow.replaying and g.game != result, "review starts another simulation")
+	check(g.game.features != null and g.game.features.map_index == g.daily.FACTION_MAP and g.game.arena_offset == daily_offset and g.landscape.oak_trial.faction == g.Pixels.NAMES[g.game.factions[0]], "daily replay uses the same faction map and position")
 	check(g.game.cp[0] == 4, "only retained order replayed")
 	_audit("review")
 	await button("menu")
@@ -150,6 +186,7 @@ func run() -> void:
 	check(g.archive.error.is_empty() and g.archive.size() == 1, "playback validated, no duplicate")
 	await button("replay_exit")
 	check(g.game == result and g.flow.daily_active and g.daily.score == score, "return to original score")
+	check([g.daily.enemy_points, g.daily.survivor_points, g.daily.result_percent] == breakdown, "return to original score breakdown")
 	_audit("restored_result")
 	await button("daily_board")
 	_audit("daily_board_result")
@@ -158,6 +195,7 @@ func run() -> void:
 	check(g.dialog == "" and g.flow.daily_active and g.game == result, "result board returns to original score")
 	await button("daily_retry")
 	check(g.game.phase == "deploy" and g.game.armies == original_armies, "retry same puzzle")
+	check(g.game.features != null and g.game.features.map_index == g.daily.FACTION_MAP and g.game.arena_offset == daily_offset and g.landscape.oak_trial.faction == g.Pixels.NAMES[g.game.factions[0]], "daily retry retains the same faction map and position")
 	await button("menu")
 	await button("quit_campaign")
 	await button("confirm_home")

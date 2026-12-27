@@ -4,7 +4,7 @@ const NAMES = ["menu","coin","lock","check", "book","policies","toggle_flags","m
 	"tools_unfold","tools_fold","play","pause", "stamina","undo","settings","hourglass",
 	"ai","lan","pve","remote", "crown","history","star","heart",
 	"sound","mute","wheat","snow", "cloud","pennant","guard","seal",
-	"hidden_formation","muster"]
+	"hidden_formation","muster","battle_stats","toggle_marks","toggle_marks_on"]
 const LEVELS = [9,12,14,16,18,20,24,32]
 const TILE = 32
 const ROWS = 3

@@ -94,7 +94,7 @@ func encode() -> Dictionary:
 	for i in damaged: rows.append([i,damaged[i]])
 	return {"damage":rows,"used":used,"relief":relief_site}
 
-func decode(r,data:Dictionary,raw) -> bool:
+func decode(r,data:Dictionary,raw,legacy_muster := false) -> bool:
 	if not raw is Dictionary: return false
 	var rows=raw.get("damage",[])
 	var nations=raw.get("used",[])
@@ -114,8 +114,11 @@ func decode(r,data:Dictionary,raw) -> bool:
 		if site in damaged or kinds.size()!=row[1].size() or not kinds: return false
 		var alive:=[]
 		for j in kinds.size():
-			if not _integer(row[1][j],0,int(r.catalog.unit(kinds[j]).count)): return false
-			alive.append(int(row[1][j]))
+			var unit: Dictionary = r.catalog.unit(kinds[j])
+			var saved_count := int(unit.get("previous_count", unit.count) if legacy_muster else unit.count)
+			if not _integer(row[1][j],0,saved_count): return false
+			var remaining := int(row[1][j])
+			alive.append(0 if remaining == 0 else maxi(1, roundi(float(remaining) * unit.count / saved_count)))
 		damaged[site]=alive
 	return true
 

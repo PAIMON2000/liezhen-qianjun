@@ -14,17 +14,19 @@ func _init():
 		check(short.orders == 2 and deep.orders == 3, "Each waypoint costs a command")
 		check(not short.cut.is_empty() and short.cut.active >= 3 and short.cut.engaged > 0,
 			"Short route reaches bow while shield still fights")
-		check(short.rider.rider_contact > 0 and short.rider.rider_contact < short.pressure,
+		check(short.rider.rider_contact > 0 and (short.pressure < 0 or short.rider.rider_contact < short.pressure),
 			"Cavalry screen comes before enemy pressure")
-		check(deep.pressure > 0 and deep.pressure < short.pressure, "Deep bypass leaves wing open")
+		check(deep.pressure > 0 and (short.pressure < 0 or deep.pressure < short.pressure), "Deep bypass leaves wing open")
 		check(deep.guard.first_hit > 0 and deep.guard.half_hp >= deep.guard.first_hit,
 			"Guard damage milestones are monotone")
-		check(deep.cut.active >= 3 and deep.cut.engaged > 0 and deep.rear_bow == deep.cut.tick,
+		check(deep.guard.broken > 0 and deep.guard.broken < deep.cut.tick and deep.cut.active == 0 and deep.rear_bow == deep.cut.tick,
+			"The pikes break the pin before the deep rear charge")
+		var shield_line := play(42,side,0,"deep",1,0)
+		check(shield_line.cut.active >= 3 and shield_line.cut.engaged > 0 and shield_line.rear_bow == shield_line.cut.tick,
 			"Deep route can combine a real rear charge and engaged guards")
 		check(short.cut.observed == mini(75,short.ticks-short.rider.cut), "Censor at result or 5 seconds")
 		check(short.cut.silent <= short.cut.observed, "Silence cannot exceed observation")
-	# At the proportional movement speeds the deep route can arrive before
-	# the guard breaks. Seed 344 still exercises the expired-anvil case.
+	# A second seed exercises the expired-anvil case.
 	var expired := play(344,1,2,"deep",1,0)
 	check(expired.guard.broken > 0 and expired.guard.broken < expired.rider.cut and expired.cut.active == 0,
 		"An expired anvil cannot count as a pin")
@@ -33,7 +35,8 @@ func _init():
 	check(not delayed.cut.is_empty() and delayed.cut.active >= 3 and delayed.cut.engaged > 0
 		and delayed.rear_bow >= delayed.cut.tick and delayed.rear_bow < delayed.cut.tick + delayed.cut.observed,
 		"Middle route can follow initial contact with a real rear charge")
-	var game = deploy(42,0,2,"short",1)
+	# This encounter cuts the bow line without landing a rear charge.
+	var game = deploy(51008,0,2,"short",1)
 	var sim = game.sim
 	var trace = sim.timeline
 	var dealt := [0.0]

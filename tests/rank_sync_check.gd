@@ -51,6 +51,10 @@ func _init():
 	sync.show("total")
 	sync.tick(1.0)
 	check(sync.bridge.loads == ["total"] and sync.cloud.starts == ["alice"], "wait for identity")
+	var portrait := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	portrait.fill(Color("aaccee"))
+	sync._accept({"type": "avatar", "data": Marshalls.raw_to_base64(portrait.save_png_to_buffer())})
+	check(sync.player_avatar != null and sync.player_avatar.get_size() == Vector2(64, 64), "current TapTap portrait decoded into a local texture")
 	check(records.total_events() == 0, "offline records remain separate")
 	var other = Career.new("")
 	for i in 29:

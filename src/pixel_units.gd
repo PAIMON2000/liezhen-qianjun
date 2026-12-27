@@ -2,6 +2,9 @@ extends RefCounted
 
 # Visible recruits use the same 64px cells as the battlefield at every zoom.
 const FIELD_EXTENT = 9 # Shared by every regular unit. SMALL describes tactical atlas cells.
+# Match the shared display scale of the current battle and recruit cells.
+const CARD_EXTENT := 20.0
+const FIELD_CELL_WORLD := 40.0
 const SMALL = [9, 9, 9, 9, 13, 9, 11, 9, 9, 9, 10, 10, 13, 11, 12,
 	10,10,10,10,11,14,13,16, 9,9,10,10,13,10,11,9, 14,
 	9,10,10,11,13,11,12,15, 10,10,10,11,11,10,12,13,
@@ -377,6 +380,9 @@ static func foot_y(kind: int) -> int:
 static func foot_offset(kind: int, extent: float) -> Vector2:
 	return Vector2(0.0, (foot_y(kind) - 32) * extent / 32.0)
 
+static func frame_pixels(extent: float, density: float) -> int:
+	return maxi(4, roundi(extent * density))
+
 # Measure the support pixels from the already decoded, native idle cell.
 # Source anchors stay stable during walk and attack frames.
 static func _measure_ground_contact(atlas: Image, cell: Rect2i, kind: int) -> Vector2i:
@@ -488,7 +494,7 @@ func portrait(node: Node2D, nation: int, kind: int, at: Vector2, flip := false) 
 
 func paint(node: Node2D, at: Vector2, kind: int, side: int, extent: float, left = false, tint = Color.WHITE, pose = -1):
 	var density: float = node.scale.x
-	var pixels = maxi(4, roundi(extent * density))
+	var pixels := frame_pixels(extent, density)
 	var corner := (at * density - Vector2.ONE * pixels).round() / density
 	var size := Vector2(-pixels if left else pixels, pixels) * 2.0 / density
 	var row = unit_row(kind, factions[side])

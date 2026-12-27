@@ -2,6 +2,8 @@
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta name="lzqj-build" content="@@PAGESTAMP@@">
     <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, interactive-widget=resizes-content">
     <title>@@TITLE@@</title>
     <meta name="theme-color" content="#10182c">
@@ -159,6 +161,10 @@
             #status-progress:indeterminate { animation: loading 1.4s ease-in-out infinite alternate }
         }
         @keyframes loading { from { background-position: 1% center } to { background-position: 99% center } }
+        #status-retry {
+            border: 1px solid #bd955c; border-radius: 4px; padding: 8px 18px;
+            background: #ffcf68; color: #091428; font: bold 15px system-ui;
+        }
         @media (orientation: portrait) {
             #rotate { display: flex; z-index: 2 }
         }
@@ -180,6 +186,7 @@
         <h1><img src="data:image/png;base64,@@BOOTLOGO@@" width="768" height="236" alt="@@TITLE@@"></h1>
         <p id="message">正在载入战场…</p>
         <progress id="status-progress" aria-label="载入进度"></progress>
+        <button type="button" id="status-retry" hidden>重新载入</button>
         <p class="age">适龄提示 12+  ·  隐私政策与个人信息保护见游戏内启动页</p>
     </div>
 <dialog id="replay-code" aria-labelledby="replay-note">
@@ -627,11 +634,11 @@ window.LzqjNotice = {
         catch { /* The game remains playable without browser storage. */ }
     },
     privacySeen() {
-        try { return localStorage.getItem("lzqj.public.privacy.v7") === "1"; }
+        try { return localStorage.getItem("lzqj.public.privacy.v9") === "1"; }
         catch { return false; }
     },
     confirmPrivacy() {
-        try { localStorage.setItem("lzqj.public.privacy.v7","1"); }
+        try { localStorage.setItem("lzqj.public.privacy.v9","1"); }
         catch { /* The game remains playable without browser storage. */ }
     }
 };
@@ -805,25 +812,126 @@ window.LzqjDiag = (() => {
 const msg = document.querySelector('#message');
 const bar = document.querySelector('progress');
 const statusLayer = document.querySelector('#status');
-function fail(err) {
-    console.error(err);
-    bar.hidden=true;
-    msg.textContent='加载失败，请检查 WebGL 2 支持后重试。';
+const retryButton = document.querySelector('#status-retry');
+const retryParam = "lzqj_boot_retry";
+const retryKey = "lzqj.boot.retry.v1";
+let lastProgress = performance.now();
+let loadedBytes = 0;
+let preparing = false;
+let reloading = false;
+let pendingFailure = null;
+let watchdog;
+
+function stopWatchdog() {
+    clearInterval(watchdog);
+    document.removeEventListener("visibilitychange", onBootVisibility);
 }
+function retryPage() {
+    if (reloading) return;
+    reloading = true;
+    stopWatchdog();
+    const next = new URL(location.href);
+    next.searchParams.set(retryParam, String(Date.now()));
+    try { sessionStorage.setItem(retryKey, String(Date.now())); } catch {}
+    msg.textContent = "正在重新载入游戏…";
+    retryButton.hidden = true;
+    location.replace(next.href);
+}
+function alreadyRetried() {
+    if (new URL(location.href).searchParams.has(retryParam)) return true;
+    try {
+        const previous = Number(sessionStorage.getItem(retryKey));
+        return previous > 0 && Date.now() - previous < 300000;
+    } catch { return false; }
+}
+async function checkCachedEntry() {
+    // On a cached HTTP navigation, revalidate the entry itself before downloading game assets.
+    const navigation = performance.getEntriesByType?.("navigation")[0];
+    const current = document.querySelector('meta[name="lzqj-build"]')?.content;
+    if (!current || !navigation || navigation.transferSize !== 0 ||
+        !/^https?:$/.test(location.protocol) || typeof AbortController === "undefined") return true;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+        const check = new URL(location.href);
+        check.searchParams.set("lzqj_entry_check", String(Date.now()));
+        const response = await window.fetch(check.href, {cache: "no-store", signal: controller.signal});
+        if (!response.ok) return true;
+        const latest = (await response.text()).match(/<meta name="lzqj-build" content="([0-9a-f]{16})">/);
+        if (latest && latest[1] !== current) {
+            fail(new Error("Cached entry belongs to an older build"));
+            return false;
+        }
+    } catch { /* Continue with the matching, content-addressed resources if the check is unavailable. */ }
+    finally { clearTimeout(timeout); }
+    return true;
+}
+function fail(err, retryable = true) {
+    if (reloading) return;
+    if (retryable && document.hidden) {
+        pendingFailure = err;
+        return;
+    }
+    console.error(err);
+    if (retryable && !alreadyRetried()) {
+        retryPage();
+        return;
+    }
+    stopWatchdog();
+    bar.hidden = true;
+    retryButton.hidden = false;
+    msg.textContent = retryable ? "加载失败，请点击重新载入。" : "当前设备需要 WebGL 2 支持，请检查后重试。";
+}
+function onBootVisibility() {
+    // Timers may pause while backgrounded. Allow a fresh foreground loading window.
+    if (document.hidden) return;
+    lastProgress = performance.now();
+    if (pendingFailure) {
+        const err = pendingFailure;
+        pendingFailure = null;
+        fail(err);
+    }
+}
+retryButton.addEventListener("click", retryPage);
 if (!Engine.isWebGLAvailable(2) || !window.fetch || !window.WebAssembly) {
-    fail('WebGL 2, WebAssembly and Fetch are required.');
+    fail('WebGL 2, WebAssembly and Fetch are required.', false);
 } else {
     const lzqjNativeDpr = window.devicePixelRatio;
     // Limit the backing store on high-DPR phones to avoid iOS WebContent OOM reloads.
     try { Object.defineProperty(window, 'devicePixelRatio', {get: () => Math.min(2, lzqjNativeDpr)}); } catch {}
-    const engine=new Engine(GODOT_CONFIG);
-    engine.startGame({onProgress:(now,total)=>{
-        if(total>0){
-            bar.max=total;
-            bar.value=now;
-            msg.textContent=now>=total?'正在准备战场…':'正在载入战场  '+Math.round(now/total*100)+'%';
+    document.addEventListener("visibilitychange", onBootVisibility);
+    watchdog = setInterval(() => {
+        const timeout = preparing ? 120000 : 90000;
+        if (!document.hidden && performance.now() - lastProgress >= timeout) {
+            fail(new Error("Game startup stopped making progress"));
         }
-    }}).then(()=>{
+    }, 5000);
+    checkCachedEntry().then(shouldStart => {
+        if (!shouldStart || reloading) return false;
+        return new Engine(GODOT_CONFIG).startGame({onProgress:(now,total)=>{
+        if (reloading) return;
+        if (now > loadedBytes) {
+            loadedBytes = now;
+            lastProgress = performance.now();
+        }
+        if (total > 0) {
+            const complete = now >= total;
+            if (complete && !preparing) lastProgress = performance.now();
+            preparing = complete;
+            bar.max = total;
+            bar.value = now;
+            msg.textContent = complete ? "正在准备战场…" : "正在载入战场  " + Math.round(now / total * 100) + "%";
+        }
+        }}).then(() => true);
+    }).then(started => {
+        if (!started || reloading) return;
+        stopWatchdog();
+        try { sessionStorage.removeItem(retryKey); } catch {}
+        const clean = new URL(location.href);
+        if (clean.searchParams.has(retryParam)) {
+            clean.searchParams.delete(retryParam);
+            try { history.replaceState(history.state, "", clean.href); } catch {}
+        }
         statusLayer.remove();
         window.LzqjMetrics?.loaded();
     }).catch(fail);

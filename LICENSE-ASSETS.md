@@ -6,7 +6,7 @@
 
 ## 署名示例
 
-> 美术及音效取自 Link-稚子工作室《列阵千军》v0.1.1，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[原始仓库](https://github.com/PAIMON2000/liezhen-qianjun/tree/v0.1.1)
+> 美术及音效取自 Link-稚子工作室《列阵千军》v0.1.1（2026 年 12 月 28 日更新），采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[对应版本仓库](https://github.com/PAIMON2000/liezhen-qianjun/tree/v0.1.1-20261228)
 
 改动过素材时，把具体改动补在署名后，例如“调整了骑兵的队色并重新编排动作帧”。
 

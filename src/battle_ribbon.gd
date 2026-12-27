@@ -3,13 +3,32 @@ extends RefCounted
 const AT = preload("res://src/ui_a_theme.gd")
 
 const WIDTH := 74
-const LABELS := {"settings": "设置", "menu": "菜单", "book": "图鉴", "policies": "国策", "toggle_flags": "兵牌", "mini_map": "地图", "tools_fold": "折叠", "tools_unfold": "展开"}
+const COLUMN_GAP := 8.0
+const ROW_GAP := 4.0
+const TOOL_GROUPS := [["toggle_flags", "mini_map", "toggle_marks"], ["battle_stats", "policies", "book"]]
+const LABELS := {"settings": "设置", "menu": "菜单", "book": "图鉴", "policies": "国策", "battle_stats": "统计", "toggle_flags": "军旗", "toggle_marks": "标记", "mini_map": "地图", "tools_fold": "折叠", "tools_unfold": "展开"}
 # Four tones of antiqued brass with red sealing wax.
 const COLOURS := {"s": "764729", "b": "b88143", "g": "dfb46b", "h": "fff0b9", "r": "b23b23", "p": "ff9976"}
 const GOLD_TONES := {"h": "fff3a1", "g": "ffc432", "b": "cc731d", "s": "773a13"}
 const CHEVRON_GOLD := {"w":"fffbd0", "h":"ffe888", "g":"ffc044", "b":"d78223", "s":"783812"}
 const CHEVRON_GREY := {"w":"e2e1d9", "h":"c3c2bc", "g":"a1a19f", "b":"757575", "s":"393735"}
 const MOTIFS := {
+	"battle_stats": [
+		"...........sss.",
+		"...........hgb.",
+		"...........ggb.",
+		"......sss..ggb.",
+		"......hgb..ggb.",
+		"......ggb..ggb.",
+		".sss..ggb..ggb.",
+		".hgb..ggb..ggb.",
+		".ggb..ggb..ggb.",
+		".ggb..ggb..ggb.",
+		".ggb..ggb..ggb.",
+		".sss..sss..sss.",
+		"sssssssssssssss",
+		"hgggggggggggggb",
+		"sssssssssssssss"],
 	"gold": [
 		"...............",
 		".......shhhhs..",
@@ -222,12 +241,25 @@ const MOTIFS := {
 
 var _icons := {}
 var _hover := ""
+var _mark_glyphs := preload("res://src/command_glyphs.gd").new()
+
+func tool_grid(keys: Array, edge: float, bottom: float, height: float) -> Dictionary:
+	var boxes := {}
+	var top := bottom - 3 * height - 2 * ROW_GAP
+	for column in TOOL_GROUPS.size():
+		var x := edge - WIDTH - (1 - column) * (WIDTH + COLUMN_GAP)
+		var shown: Array = TOOL_GROUPS[column].filter(func(key): return key in keys)
+		for index in shown.size():
+			# Display-toggle anchors stay fixed from deployment to battle.
+			var row: int = 3 - shown.size() + index if column == 1 else TOOL_GROUPS[column].find(shown[index])
+			boxes[shown[index]] = Rect2(x, top + row * (height + ROW_GAP), WIDTH, height)
+	return boxes
 
 func reset() -> void:
 	_hover = ""
 
 func available(g) -> bool:
-	return g.game.phase == "battle" and g.dialog == "" and not g.settings_open and not g.tutorial.uses_overlay() and not (g.tutorial.lesson and g.tutorial.lesson.coach_step != "") and not (g.duel and g.online_panel.blocks(g))
+	return (g.game.phase == "battle" or g.renderer.deployment_tools(g)) and g.dialog == "" and not g.settings_open and not g.tutorial.uses_overlay() and not (g.tutorial.lesson and g.tutorial.lesson.coach_step != "") and not (g.duel and g.online_panel.blocks(g))
 
 func hover(g, local: Vector2) -> void:
 	var key: String = g._button_at(local) if available(g) and g.touches.is_empty() else ""
@@ -269,10 +301,14 @@ func item_width(g, label: String, size := 14) -> float:
 	var text_w: float = g.font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x / g.scale.x
 	return 32.0 + text_w + 8.0
 
+func draw_mark_icon(g, center: Vector2, checked: bool) -> void:
+	_mark_glyphs.draw(g, "toggle_marks_on" if checked else "toggle_marks", center, 18)
+
 func draw_item(g, key: String, label: String, lit := false, icon_key := "") -> void:
 	var box: Rect2 = g.buttons[key]
 	var down: bool = g.pressed_key == key and not g.moved
 	var active: bool = lit or down or key == _hover
+	var unavailable: bool = g.renderer.deployment_tools(g) and ((key == "battle_stats" and not g.flow.has_previous_stats(g)) or (key == "policies" and not g.policies.can_view(g)))
 	if AT.mist(g):
 		if active: AT.Art.ember(g, box.grow(-2))
 	else:
@@ -280,20 +316,22 @@ func draw_item(g, key: String, label: String, lit := false, icon_key := "") -> v
 	if down: g.draw_rect(box.grow(-2), Color("ffda89", 0.1))
 	var center := Vector2(box.position.x + 16, box.get_center().y + (2 if down else 0))
 	var glyph := icon_key if not icon_key.is_empty() else ("menu" if key == "settings" else key)
-	if AT.mist(g) and key in LABELS:
-		draw_icon(g, key, center, active, 18)
+	if key == "toggle_marks":
+		draw_mark_icon(g, center, lit)
+	elif AT.mist(g) and key in LABELS:
+		draw_icon(g, key, center, active, 18, Color("c5b8a6cf") if unavailable else Color.WHITE)
 	else:
-		draw_icon(g, glyph, center, active)
-	var ink := AT.IVORY if active else Color("d9c7a6")
+		draw_icon(g, glyph, center, active, 23, Color("c5b8a6cf") if unavailable else Color.WHITE)
+	var ink := AT.IVORY if active else Color("c5b8a6") if unavailable else Color("d9c7a6")
 	g.renderer.inscription(g, box.position.x + 32, roundf(box.get_center().y + 14 * 0.34) + (2 if down else 0), maxf(0.0, box.size.x - 35), label, 14, ink, HORIZONTAL_ALIGNMENT_LEFT)
 
-func draw(g, keys: Array, active: Array) -> void:
-	if AT.mist(g) and not keys.is_empty():
+func draw(g, keys: Array, active: Array, grouped := false) -> void:
+	if AT.mist(g) and not keys.is_empty() and not grouped:
 		var frame: Rect2 = g.buttons[keys[0]]
 		for key in keys: frame = frame.merge(g.buttons[key])
-		AT.Art.veil(g,frame,0.81)
-		for i in range(1,keys.size()):
+		AT.Art.veil(g, frame, 0.81)
+		for i in range(1, keys.size()):
 			var cell: Rect2 = g.buttons[keys[i]]
-			AT.Art.rule(g,cell.position.x+4,cell.position.y-1,cell.size.x-8)
+			AT.Art.rule(g, cell.position.x+4, cell.position.y-1, cell.size.x-8)
 	for key in keys:
 		draw_item(g, key, LABELS[key], key in active)

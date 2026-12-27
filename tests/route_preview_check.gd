@@ -172,12 +172,204 @@ func _building_route() -> void:
 	if graphical:
 		check(not _building_outline_drawn(wall), "outline hidden after cancelled attack drag")
 
+func _drag_touch(from: Vector2, to: Vector2) -> void:
+	touch(from, true)
+	move(to)
+	touch(to, false)
+
+func _all_waypoints() -> void:
+	var catalog = g.Model.new(42)
+	var tested := 0
+	var appended := 0
+	for nation in catalog.cfg.factions.size():
+		for kind in catalog.cfg.factions[nation].recruits:
+			var model = g.Model.new(42)
+			model.versus = true
+			model.factions = [nation, 0]
+			model.phase = "deploy"
+			model.tiers = [3, 3]
+			model.gold = [3000, 3000]
+			var label := "%d %s" % [kind, model.unit(kind).name]
+			var error: String = model.buy(0, kind, Vector2i(10, 14))
+			check(error.is_empty(), "waypoint deploy " + label + " " + error)
+			if not error.is_empty(): continue
+			check(model.buy(1, 0, Vector2i(10, 14)).is_empty(), "waypoint enemy " + label)
+			if not model.start():
+				check(false, "waypoint start " + label)
+				continue
+			g.game = model
+			g.input.cancel(g)
+			g._clear_selection()
+			g.undo_orders.clear()
+			g.paused = true
+			g.flags_visible = false
+			g.battle_tools_folded = true
+			var ally: Dictionary = model.fighters[0]
+			var c = ally.company
+			var enemy = model.fighters[1].company
+			var shift: Vector2 = c.center + Vector2(1200, 0) - enemy.center
+			enemy.center += shift
+			for man in enemy.men:
+				man.pos += shift
+				man.last_pos = man.pos
+			g._layout()
+			g._fit(1.0)
+			g._pan(g.field.get_center() - g.project(c.center))
+			g.queue_redraw()
+			await process_frame
+			await process_frame
+			var center: Vector2 = g.project(c.center)
+			var origin: Vector2 = g.project(g._man_pos(c.men[0]))
+			var destinations := [center + Vector2(-100, -35), center + Vector2(-155, 45), center + Vector2(-55, 95), center + Vector2(45, 35)]
+			var expected: Array = []
+			_drag_touch(origin, destinations[0])
+			check(c.orders.size() == 1 and model.cp[0] == 4 and g.selected_id == ally.id, "initial drag " + label)
+			if c.orders.size() != 1: continue
+			expected.append(c.orders[0])
+			var first = c.orders[0]
+			for i in range(1, destinations.size()):
+				var tail: Vector2 = g.project(c.orders.back().point)
+				# Exercise three points in the enlarged margin, beyond the old 44px area.
+				var handle: Vector2 = tail + [Vector2(-30, 0), Vector2(0, -34), Vector2(30, 22)][i - 1]
+				check(g.input.route_tail_at(g, ally, handle), "endpoint touch area " + label)
+				touch(handle, true)
+				check(g.pressed_key == "route_tail" and g.gesture == "unit", "grab tail " + label)
+				move(destinations[i])
+				check(c.orders == expected and model.cp[0] == 5 - i, "preview preserves queue " + label)
+				touch(destinations[i], false)
+				check(c.orders.size() == i + 1 and model.cp[0] == 4 - i, "append %d " % i + label)
+				if c.orders.size() != i + 1: break
+				check(c.orders[0] == first and c.orders.back().target < 0 and c.orders.back().point.is_equal_approx(model.waypoint(kind, g.unproject(destinations[i]))), "ground queue order " + label)
+				check(model.order_log.back()[5] and model.order_log.back()[6] == -1, "record append " + label)
+				expected.append(c.orders.back())
+				appended += 1
+			check(c.orders.size() == 4 and c.orders == expected, "four ordered points " + label)
+			if c.orders.size() != 4: continue
+			tested += 1
+			var tail: Vector2 = g.project(c.orders.back().point)
+			# Taps and system cancellation never consume the remaining stamina.
+			touch(tail, true)
+			touch(tail, false)
+			check(c.orders == expected and model.cp[0] == 1 and g.selected_id == ally.id, "tail tap is free " + label)
+			g.input.press(g, 0, tail)
+			g.input.motion(g, 0, center)
+			g.input.release(g, 0, center, true)
+			check(c.orders == expected and model.cp[0] == 1, "tail cancel is free " + label)
+			# A direct drag replaces a multi-leg route, and undo restores it.
+			_drag_touch(origin, destinations[0])
+			check(c.orders.size() == 1 and model.cp[0] == 0 and not model.order_log.back()[5], "direct drag replaces " + label)
+			g._command("undo")
+			check(c.orders == expected and model.cp[0] == 1, "undo restores route " + label)
+			if kind == 0:
+				# Other waypoints and points outside the enlarged margin stay inert.
+				check(not g.input.route_tail_at(g, ally, g.project(expected[0].point)), "previous waypoint cannot extend route")
+				check(not g.input.route_tail_at(g, ally, tail + Vector2(34, 0)), "outside enlarged touch margin")
+				var margin_point: Vector2 = tail + Vector2(-30, 0)
+				check(g.input.route_tail_at(g, ally, margin_point), "enlarged margin accepts empty ground")
+				g.flags[ally.id] = Rect2(margin_point - Vector2(5, 5), Vector2(10, 10))
+				check(not g.input.route_tail_at(g, ally, margin_point), "nearby unit wins in extra margin")
+				g.input.press(g, 0, margin_point)
+				check(g.gesture == "unit" and g.pressed_key == "" and g.pressed_unit == ally.id, "nearby flag still grabs unit")
+				g.input.cancel(g)
+				g.flags.erase(ally.id)
+				g.buttons["test_margin_button"] = Rect2(margin_point - Vector2(5, 5), Vector2(10, 10))
+				check(not g.input.route_tail_at(g, ally, margin_point), "HUD button wins over enlarged margin")
+				g.input.press(g, 0, margin_point)
+				check(g.gesture == "button" and g.pressed_key == "test_margin_button", "HUD still grabs button")
+				g.input.cancel(g)
+				g.buttons.erase("test_margin_button")
+				model.cp[0] = 0
+				_drag_touch(tail, center)
+				check(c.orders == expected and model.cp[0] == 0, "exhausted stamina preserves queue")
+				model.cp[0] = 1
+				# A route that finishes while the finger is down cannot become a redirect.
+				touch(tail, true)
+				move(center)
+				c.orders.clear()
+				touch(center, false)
+				check(c.orders.is_empty() and model.cp[0] == 1, "expired endpoint is free")
+				c.orders.assign(expected)
+			# Consume the queue in order through the battle's normal arrival logic.
+			for order in expected:
+				c.center = order.point
+				model.sim._finish_orders(c)
+			check(c.orders.is_empty(), "all waypoints consumed in order " + label)
+	check(tested == catalog.cfg.units.size(), "every configured unit tested")
+	print("Route append roster: ", tested, "/", catalog.cfg.units.size(), " units, ", appended, " successful appended legs")
+
+func _wonder_waypoints() -> void:
+	var tested := 0
+	for nation in [0, 3, 10, 8]:
+		var model = g.Model.new(42)
+		model.versus = true
+		model.factions = [nation, 0]
+		model.phase = "deploy"
+		model.round_no = 5
+		model.tiers = [3, 3]
+		model.gold = [3000, 3000]
+		model.enable_policies()
+		for side in 2:
+			check(model.choose_policy(side, 0 if side == 0 else 1), "wonder policy")
+			check(model.buy(side, model.recruits(side)[0], Vector2i(10, 14)).is_empty(), "wonder deployment")
+			if model.site_limit(side): check(model.auto_sites(side), "wonder placement")
+		if not model.start():
+			check(false, "wonder battle starts")
+			continue
+		var ally: Dictionary = model.fighter(10000)
+		check(not ally.is_empty(), "wonder unit exists")
+		if ally.is_empty(): continue
+		g.game = model
+		g.input.cancel(g)
+		g._clear_selection()
+		g.undo_orders.clear()
+		g.paused = true
+		g.flags_visible = false
+		g.battle_tools_folded = true
+		var c = ally.company
+		# Separate the generated unit from the other formations for an unambiguous touch.
+		for f in model.fighters:
+			if f.id == ally.id: continue
+			var shift: Vector2 = c.center + Vector2(1200, 0) - f.company.center
+			f.company.center += shift
+			for man in f.company.men:
+				man.pos += shift
+				man.last_pos = man.pos
+		g._layout()
+		g._fit(1.0)
+		g._pan(g.field.get_center() - g.project(c.center))
+		g.queue_redraw()
+		await process_frame
+		await process_frame
+		var center: Vector2 = g.project(c.center)
+		var origin: Vector2 = g.project(g._man_pos(c.men[0]))
+		_drag_touch(origin, center + Vector2(-100, -35))
+		if ally.special == "mirage":
+			check(c.orders.is_empty() and model.cp[0] == 5 and not g.input.can_extend_route(g, ally), "automatic decoy cannot be commanded")
+			continue
+		check(c.orders.size() == 1 and model.cp[0] == 4, "wonder first move " + ally.special)
+		if c.orders.is_empty(): continue
+		for offset in [Vector2(-155, 45), Vector2(-55, 95), Vector2(45, 35)]:
+			_drag_touch(g.project(c.orders.back().point), center + offset)
+		check(c.orders.size() == 4 and model.cp[0] == 1, "wonder three extensions " + ally.special)
+		if c.orders.size() == 4: tested += 1
+	check(tested == 3, "all controllable wonder units tested")
+	print("Route append wonders: ", tested, "/3 controllable units")
+
 func run():
 	g = load("res://skins/golden_plain.tscn").instantiate()
 	g.game = g.Model.new(42)
 	root.add_child(g)
 	g.set_process(false)
 	g.sound.muted = true
+	if "--waypoints-only" in OS.get_cmdline_user_args():
+		for i in 3: await process_frame
+		await _all_waypoints()
+		await _wonder_waypoints()
+		print("Waypoint failures ", failures)
+		g.queue_free()
+		await create_timer(0.1).timeout
+		quit(int(failures > 0))
+		return
 	if "--building-only" in OS.get_cmdline_user_args():
 		for i in 3: await process_frame
 		await _building_route()
@@ -192,7 +384,7 @@ func run():
 	model.versus = true
 	model.phase = "deploy"
 	model.tiers = [3, 3]
-	model.gold = [360, 360]
+	model.gold = [3000, 3000]
 	for side in 2:
 		for i in 3:
 			var kind = [0, 3, 4][i]
@@ -388,6 +580,8 @@ func run():
 	g._command("undo")
 	check(guard_game.sim.guard_target(pike) < 0 and guard_game.cp[0] == 5 and guard_game.order_log.is_empty(), "undo restores automatic defense")
 	await _building_route()
+	await _all_waypoints()
+	await _wonder_waypoints()
 	print("Route preview failures ", failures)
 	g.queue_free()
 	await create_timer(0.1).timeout

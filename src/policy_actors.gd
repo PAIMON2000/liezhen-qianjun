@@ -3,9 +3,10 @@ extends "res://src/unit_frames.gd"
 # UnitFrames pose order. The second row is the mirror-match livery.
 const Art = preload("res://src/policy_art.gd")
 const SPECIAL = {"gaul": "saint", "peacock": "elephant"}
+const GIANT_SCALE := 1.44
 
 static func extent_for(special: String, extent: float) -> float:
-	return extent * (1.44 if special == "elephant" else 1.0)
+	return extent * (GIANT_SCALE if special == "elephant" else 1.0)
 
 static func is_actor(fighter: Dictionary) -> bool:
 	return fighter.get("special", "") in ["saint", "elephant"]
@@ -18,7 +19,7 @@ static func tint_for(special: String) -> Color:
 
 static func draw(g, special: String, at: Vector2, extent: float, left: bool, away: bool, tint: Color, pose: int) -> void:
 	var density: float = g.scale.x
-	var pixels := maxi(6, roundi(extent * density))
+	var pixels := Art.Pixels.frame_pixels(extent, density)
 	var small := pixels < 20
 	var key := Vector4i(int(special == "elephant"), int(away), int(small), pose)
 	var cache: Dictionary = g.pixels.actor_poses

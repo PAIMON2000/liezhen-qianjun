@@ -209,6 +209,27 @@ func _check_wonders() -> void:
 	g.effects = StrikeProbe.new()
 	g.sound.cinematic = true
 	var sim = model.sim
+	var recipient = model.fighters[0]
+	sim.friendly_hit_ticks[0] = sim.tick
+	g.effects.observe(g)
+	var warning: Dictionary = g.effects._pulses.back()
+	check(warning.unit == recipient.id and g.effects._overhead_label(warning, false) == "别打队友",
+		"friendly impact caption speaks from the recipient")
+	g.effects.age(0.4)
+	g.effects.observe(g)
+	check(is_equal_approx(g.effects._pulses.back().age, 0.4), "same impact does not restart the caption")
+	g.effects.age(1.0)
+	check(g.effects._pulses.is_empty(), "friendly impact caption expires")
+	sim.friendly_hit_ticks[sim.split] = sim.tick
+	g.effects.observe(g)
+	check(g.effects._pulses.is_empty(), "other companies share the friendly caption cooldown")
+	g.effects.age(8.0)
+	g.effects.observe(g)
+	check(g.effects._pulses.is_empty(), "suppressed friendly captions are not queued")
+	sim.friendly_hit_ticks[0] = sim.tick + 1
+	g.effects.observe(g)
+	check(g.effects._pulses.size() == 1, "a fresh impact can show after the shared cooldown")
+	g.effects.age(1.2)
 	# Inject only the presentation events, as with the normal charge below.
 	sim.record_event(0, "渡鸦战旗")
 	sim.record_event(sim.split, "浴火金凤")

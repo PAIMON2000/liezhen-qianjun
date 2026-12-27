@@ -38,7 +38,18 @@ func _initialize() -> void:
 		check(JSON.stringify(game.cfg.units) == stats, "unit stats unchanged at %d" % level)
 		check(game.armies[1].all(func(c): return c.kind in game.recruits(1)), "legal recruitment at %d" % level)
 		Options.configure_ai(game, true, level)
-		check(game.ai_difficulty == level and game.gold == [400, 400] and game.life == [5, 5], "difficulty survives quick setup %d" % level)
+		check(game.ai_difficulty == level and game.gold == [460, 460] and game.life == [5, 5], "difficulty survives quick setup %d" % level)
+	var swift := Model.new(99, true)
+	Options.configure_ai(swift, true)
+	swift.phase = "deploy"
+	swift.tiers[1] = 2
+	swift.round_no = 3
+	swift.gold[1] = 1500
+	for _i in 6:
+		var cell := swift.nearest_deployment_cell(1, 0, Vector2i.ZERO)
+		check(swift.buy(1, 0, cell) == "", "quick bot mobilization fixture")
+	Brain.recruit(swift)
+	check(swift.tiers[1] == 3, "healthy quick bot may mobilize elites with five maximum life")
 
 	var observed := Model.new(18)
 	for i in 20:
@@ -158,6 +169,12 @@ func mirage_targets() -> void:
 			var attacker: Dictionary = game.fighters.filter(func(f): return f.side == side)[0]
 			var lures := game.fighters.filter(func(f): return f.get("special", "") == "mirage")
 			check(lures.size() == 3, "three lures")
+			for i in lures.size():
+				var lure = lures[i]
+				var source: Dictionary = game.unit(lure.kind)
+				var profile: Dictionary = game.cfg.special_units.mirage.get("source_overrides", {}).get(source.id,{})
+				var expected_hp: float = source.hp * profile.get("scale", {}).get("hp",game.cfg.special_units.mirage.scale.hp)
+				check(lure.kind == [64, 67, 71][i] and is_equal_approx(lure.company.max_hp, expected_hp) and lure.company.power == 0, "each lure scales donor health without attack")
 			var direction := Vector2.RIGHT if side == 0 else Vector2.LEFT
 			var distance := 650.0
 			var base := 0.45 - distance / 2200.0

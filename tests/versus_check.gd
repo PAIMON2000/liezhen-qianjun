@@ -138,9 +138,9 @@ func _check_multiple_sales() -> void:
 	var plan = JSON.parse_string(peer.packet("plan", peer.plan)).data
 	for invalid in [[3, 3], [3, 0], [3, 4.5], [3, -1], [3, 4, 5, 6]]:
 		check(not peer._apply(1, {"sold":invalid, "tier":1, "units":[]}), "reject invalid sale list")
-	check(game.gold == [440, 440] and game.armies[1].size() == 3, "reject malformed sales before refunding")
+	check(game.gold == [480, 480] and game.armies[1].size() == 3, "reject malformed sales before refunding")
 	check(peer._apply(1, plan), "replay every sale before recruiting")
-	check(game.gold[1] == local.gold[1] and game.gold[1] == 344, "same total refunds on both ends")
+	check(game.gold[1] == local.gold[1] and game.gold[1] == 384, "same total refunds on both ends")
 	check(game.armies[1].size() == 3 and game.armies[1].all(func(c): return c.round == 2), "only replacements remain")
 
 func _check_full_deployment() -> void:
@@ -307,7 +307,7 @@ func _initialize():
 			check((local.features != null) == (map_index == 1),"draft map")
 			check(local.round_no == n+1 and local.factions == [0,1] and local.factions[i] == i,"canonical draft perspective")
 			if n == 0:
-				check(local.choose_opening(i,i),"opening")
+				check(local.choose_opening(2 if i == 0 else i,i),"opening leaves budget for mobilization and a recruit")
 				check(local.upgrade(i),"upgrade")
 				var kind := 1 if i == 0 else 7
 				check(local.buy(i,kind,local.nearest_deployment_cell(i,kind,Vector2i(0,0))) == "","extra recruit")

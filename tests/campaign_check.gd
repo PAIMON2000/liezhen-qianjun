@@ -189,6 +189,8 @@ func check_settlement():
 	check(game.outcome == 0 and game.damage == 1 and game.life == [9, 8], "mixed tiers still cost one life")
 	check(game.survivors_by_tier == {1: 1, 2: 1, 3: 1}, "result only lists this round's winning companies")
 	game.fighters = [game.fighters[3], game.fighters[0]]
+	game.fighters[0].kind = 31
+	game.fighters[0].company = {"alive": 1, "total": 6}
 	game._finish()
 	check(game.outcome == 0 and game.damage == 1, "full guard beats a more expensive depleted company")
 	game.fighters[0].kind = 0
@@ -206,14 +208,22 @@ func check_settlement():
 func check_round_income():
 	var game = Model.new(1221)
 	check(game.cfg.round_income.size() == game.cfg.rounds - 1, "one payout per transition")
-	for income in [210, 220, 230, 240, 250, 270, 300, 350, 420, 500, 600]:
+	for income in [250, 270, 290, 320, 350, 390, 430, 470, 510, 550, 600]:
 		game._finish() # Empty armies draw, so both sides reach the last round.
 		var before = game.gold.duplicate()
 		check(game.next_income() == income and game.advance(), "preview income before round %d" % game.round_no)
 		check(game.gold == [before[0] + income, before[1] + income] and not game.advance(), "both sides paid exactly once")
 	game._finish()
-	check(game.round_no == 12 and game.gold == [4140, 4140] and game.match_over and game.match_winner == -1, "twelve rounds and full budget")
-	check(game.next_income() == 0 and not game.advance() and game.gold == [4140, 4140], "no payout after the final round")
+	check(game.round_no == 12 and game.gold == [4980, 4980] and game.match_over and game.match_winner == -1, "twelve rounds and full budget")
+	check(game.next_income() == 0 and not game.advance() and game.gold == [4980, 4980], "no payout after the final round")
+	var quick = Model.new(1221)
+	preload("res://src/match_options.gd").configure(quick, true)
+	for income in [300, 300, 300, 320, 340, 360]:
+		quick._finish()
+		var before: Array = quick.gold.duplicate()
+		check(quick.next_income() == income and quick.advance() and quick.gold == [before[0] + income,before[1] + income], "quick payout matches preview")
+	quick._finish()
+	check(quick.round_no == 7 and quick.gold == [2380,2380] and not quick.advance() and quick.next_income() == 0, "seven rounds and no terminal payout")
 
 func check_final_recruits():
 	var game = Model.new(1221)
@@ -237,7 +247,9 @@ func check_final_recruits():
 	check(game.next_income() == 600 and game.advance() and game.gold == [600, 600], "both sides receive 600 without savings")
 	for side in 2:
 		check(game.buy(side, 6, free_cell.call(side, 6)) == "", "last payout buys a catapult")
-		check(game.buy(side, 31, free_cell.call(side, 31)) == "" and game.gold[side] == 20, "add a paladin with 20 gold left")
+		var last_slot = free_cell.call(side, 4)
+		check(game.buy(side, 31, last_slot) == "金币不足", "one payout cannot buy both elites")
+		check(game.buy(side, 4, free_cell.call(side, 4)) == "" and game.gold[side] == 20, "add cavalry with 20 gold left")
 		game.gold[side] += 100
 		check(game.armies[side].size() == 20 and game.buy(side, 0, Vector2i(16, 0)) != "", "twenty slots through the final round")
 
@@ -268,7 +280,11 @@ func check_opening_upgrades() -> void:
 			check(game.choose_opening(index) and game.upgrade(0), label + " can reach tier two")
 			check(not game.upgrade(0) and game.tiers[0] == 2, label + " cannot rush tier three with the full opening army")
 			game.phase = "result"
-			check(game.advance() and game.upgrade(0), label + " can save for tier three on turn two")
+			check(game.advance(), label + " reaches turn two")
+			if not game.can_upgrade(0):
+				game.phase = "result"
+				check(game.advance(), label + " saves for another round")
+			check(game.upgrade(0) and game.round_no <= 3, label + " can save for tier three by turn three")
 
 func check_stamina():
 	var g = Model.new(77)
@@ -428,23 +444,25 @@ func _init():
 		check(opening.armies[0][0].cell == preset_cell and opening.center(0,preset_kind,opening.armies[0][0].cell) == expected_center,"opening cell and world center %d" % index)
 		var expected = [[0,1,3],[1,1,3],[0,0,1]][index]
 		check(opening.armies[0].map(func(u): return u.kind)==expected and opening.gold[0]==[230,230,250][index],"opening roster and budget %d" % index)
-		check(opening.upgrade(0) and opening.gold[0] == [110, 110, 130][index], "pay for tier two")
+		check(opening.upgrade(0) and opening.gold[0] == [80, 80, 100][index], "pay for tier two")
 		check(opening.buy(0, 4, Vector2i(5, 6)) == "金币不足", "no opening cavalry without a refund")
-		check(opening.buy(0, 2, Vector2i(5, 6)) == "", "can still recruit pikes before first battle")
+		var pike_result = opening.buy(0, 2, Vector2i(5, 6))
+		check(pike_result == "金币不足" and opening.gold[0] == [80, 80, 100][index] and opening.armies[0].size() == 3, "pikes require a refund after upgrading")
 		check(opening.reposition(0,0,opening.armies[0][1].cell)!="","no overlap when moving")
 		var dest = opening.armies[0][0].cell + Vector2i.RIGHT
 		check(opening.reposition(0,0,dest)=="" and opening.armies[0][0].cell==dest,"move including previous footprint")
-		check(opening.sell(0, 0) == "" and opening.gold[0] == [110, 110, 130][index], "refund current unit")
+		check(opening.sell(0, 0) == "" and opening.gold[0] == [180, 180, 200][index], "refund current unit")
+		check(opening.buy(0, 2, Vector2i(5, 6)) == "" and opening.gold[0] == [0, 0, 20][index], "replace one starting company with pikes")
 		opening.bot_tech_round = 1 if index == 0 else 2
 		var tech_cost := opening.upgrade_cost(1)
-		check(opening.start() and opening.armies[1].size() > 3,"AI supplements starting army")
+		check(opening.start() and opening.armies[1].size() >= 3,"AI deploys starting army and can spend remaining budget")
 		check(opening.tiers[1] == (2 if index == 0 else 1),"AI can upgrade or recruit at tier one")
 		var spent = tech_cost if opening.tiers[1] == 2 else 0
 		for company in opening.armies[1]: spent += int(opening.unit(company.kind).cost)
 		check(opening.gold[1] >= 0 and opening.gold[1]+spent==550,"AI shares the starting budget")
 	var model = Model.new(1221)
 	model.phase = "deploy"
-	model.gold[0] = 370 # Enough for both upgrades, but not for a recruit afterwards.
+	model.gold[0] = 460 # Enough for both upgrades, but not for a recruit afterwards.
 	for side in 2:
 		for kind in model.cfg.units.size():
 			check(model.unlocked(side,kind) == (kind in [0,1,3]),"tier one roster %d/%d" % [side,kind])
@@ -455,15 +473,15 @@ func _init():
 		check(model.upgrade(side),"upgrade to tier two")
 		for kind in model.cfg.units.size():
 			check(model.unlocked(side,kind) == (kind < 6),"tier two roster %d/%d" % [side,kind])
-	check(model.gold[0]==250,"second tier price")
-	check(not model.upgrade(0) and model.gold[0]==250,"avoid empty army without recruitment money")
+	check(model.gold[0]==310,"second tier price")
+	check(not model.upgrade(0) and model.gold[0]==310,"avoid empty army without recruitment money")
 	model.gold[0] += model.next_income()
-	check(model.buy(0, 6, Vector2i.ZERO) != "" and model.upgrade(0) and model.gold[0] == 220, "third tier")
+	check(model.buy(0, 6, Vector2i.ZERO) != "" and model.upgrade(0) and model.gold[0] == 260, "third tier")
 	check(not model.upgrade(0) and model.unlocked(0,6),"tech limit")
 	model = Model.new(1221)
 	model.phase = "deploy"
 	model.tiers[0] = 3
-	model.gold[0] = 340
+	model.gold[0] = 400
 	for kind in model.recruits(0):
 		var u = model.unit(kind)
 		check(int(u.count) % int(u.files) == 0 and is_equal_approx(float(u.spacing), model.PITCH.x) and is_equal_approx(model.PITCH.x, model.PITCH.y), "unit spacing matches square cell %d" % kind)
@@ -487,9 +505,10 @@ func _init():
 					inside = false
 			check(found.size() == int(model.unit(kind).count) and inside, "one cell per soldier inside footprint kind %d rot %d" % [kind, rot])
 	check(not model.start(), "cannot start with an empty army")
+	model.gold[0] = 340
 	var gaul = Model.new(1221)
 	gaul.phase = "deploy"
-	gaul.gold[0] = 340
+	gaul.gold[0] = 400
 	gaul.tiers[0] = 2
 	check(gaul.buy(0,31,Vector2i.ZERO)!="","paladin requires tier three")
 	gaul.tiers[0] = 3
@@ -536,7 +555,7 @@ func _init():
 		check(model.reposition(0,initial.id,Vector2i(3,2))!="","old units cannot be moved")
 		if model.round_no == 2:
 			var old_gold = model.gold[0]
-			check(model.sell(0,model.armies[0][1].id)=="" and model.gold[0]==old_gold+98,"old unit refunds 70 percent")
+			check(model.sell(0,model.armies[0][1].id)=="" and model.gold[0]==old_gold+126,"old unit refunds 70 percent")
 		var bought = false
 		for x in model.COLS:
 			for y in model.ROWS:

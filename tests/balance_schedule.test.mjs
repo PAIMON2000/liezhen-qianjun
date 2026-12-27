@@ -176,7 +176,7 @@ test('预设展示的高阶兵种可保留，但未动员时不能额外招募�
     const cost = army.reduce((s, k) => s + config.units[k].cost, 0);
     const game = { left: fi, right: fi, lo, ro: lo, rounds: [
         { units: [structuredClone(army), structuredClone(army)], tiers: [1, 1], gold: [550 - cost, 550 - cost] },
-        { units: [structuredClone(army), structuredClone(army)], tiers: [1, 1], gold: [760 - cost, 760 - cost] },
+        { units: [structuredClone(army), structuredClone(army)], tiers: [1, 1], gold: [800 - cost, 800 - cost] },
     ] };
     validatePurchases(game, config);
     game.rounds[1].units[0].push(showcase);
@@ -186,7 +186,7 @@ test('预设展示的高阶兵种可保留，但未动员时不能额外招募�
 
 test('按 12 回合收入表逐轮核对，拦截后期少发的金币', () => {
     const { config, units, costs } = openingEconomy();
-    const budgets = [550, 760, 980, 1210, 1450, 1700, 1970, 2270, 2620, 3040, 3540, 4140];
+    const budgets = [550, 800, 1070, 1360, 1680, 2030, 2420, 2850, 3320, 3830, 4380, 4980];
     assert.equal(config.rounds, budgets.length);
     assert.equal(config.round_income.length, config.rounds - 1);
     assert.equal(config.round_income.at(-1), 600);

@@ -330,6 +330,28 @@ func recorded_deployment_valid(kind: int, cell: Vector2i, rot: int = 0, density:
 	if layout_revision >= EXPANDED_LAYOUT and align_deployment_cell(kind, Vector2(cell), rot, density) != cell: return false
 	return Rect2i(Vector2i.ZERO, GRID).encloses(recorded_deployment_rect(kind, cell, rot, density))
 
+# Local +X faces the enemy. Both deployment and combat rotate these same slots.
+func _formation_slot(style: String, index: int, files: int, slot: Vector2) -> Vector2:
+	var edge := absf(slot.y) / maxf(1.0, (files - 1) * 0.5)
+	match style:
+		"diamond":
+			return [Vector2.RIGHT, Vector2.UP, Vector2.DOWN, Vector2.LEFT][index] * 0.88
+		"close":
+			slot *= 0.86
+		"stagger":
+			slot.y += 0.18 if slot.x > 0.0 else -0.18
+		"point":
+			slot.x -= edge * 0.48
+		"arc":
+			slot.x += edge * 0.42
+		"wave":
+			slot.x += 0.21 if (index % files) % 2 == 0 else -0.21
+		"scatter":
+			slot.x += (posmod(index * 7, 11) - 5) * 0.055
+		"line":
+			slot.y *= 1.24
+	return slot
+
 func formation_offsets(kind: int, rot: int = 0, density: int = 0, side: int = 0) -> PackedVector2Array:
 	var u = unit(kind)
 	var files = int(u.files)
@@ -343,10 +365,15 @@ func formation_offsets(kind: int, rot: int = 0, density: int = 0, side: int = 0)
 		spacing = float(u.spacing) * (2.75 if density == 1 else (1.5 if int(u.count) == 10 else 1.375))
 	var base_organization := organization(side, kind)
 	var jitter_scale := 4.0 * (1.0 - base_organization / 100.0) if base_organization < 60 else 0.0
+	var style: String = u.get("formation", "")
+	var shaped := layout_revision == CURRENT_LAYOUT and not tutorial_tier_settlement
 	var raw := PackedVector2Array()
 	var mean := Vector2.ZERO
 	for i in int(u.count):
-		var p := Vector2((rows - 1) * 0.5 - floori(float(i) / files), i % files - (files - 1) * 0.5) * spacing
+		var p := Vector2((rows - 1) * 0.5 - floori(float(i) / files), i % files - (files - 1) * 0.5)
+		if shaped:
+			p = _formation_slot(style, i, files, p)
+		p *= spacing
 		if jitter_scale > 0.0:
 			var jx := posmod((i + 1) * 37 + (kind + 1) * 17 + (side + 1) * 11, 31) / 15.0 - 1.0
 			var jy := posmod((i + 1) * 19 + (kind + 1) * 29 + (side + 1) * 23, 31) / 15.0 - 1.0
@@ -354,9 +381,17 @@ func formation_offsets(kind: int, rot: int = 0, density: int = 0, side: int = 0)
 		raw.append(p)
 		mean += p
 	mean /= maxf(float(raw.size()), 1.0)
+	# Fit each axis separately so the front rank keeps its depth on narrow tiles.
+	var scale := Vector2.ONE
+	if shaped:
+		var extent := Vector2.ZERO
+		for point in raw:
+			extent = extent.max((point - mean).abs())
+		var room := Vector2(deployment_tiles(kind, 0, density) * deployment_tile()) * PITCH * 0.5 - Vector2.ONE * 5.0
+		scale = (room / extent.max(Vector2.ONE)).min(Vector2.ONE)
 	var offsets := PackedVector2Array()
 	for p in raw:
-		var centered := p - mean
+		var centered := (p - mean) * scale
 		offsets.append(Vector2(-centered.y, centered.x) if posmod(rot, 2) == 1 else centered)
 	return offsets
 
@@ -681,8 +716,12 @@ func toggle_density(side: int, id: int) -> String:
 func _refund_fraction(side: int) -> float:
 	return 0.9 if passives_active() and faction_id(side) == "coast" else float(cfg.sell_fraction)
 
+func _resale_gold(paid: int, side: int) -> int:
+	# Prevent whole-gold refunds such as 180 × 70% from rounding down to 125.
+	return floori(paid * _refund_fraction(side) + 0.0000001)
+
 func refund(kind: int, side: int = 0) -> int:
-	return floori(unit(kind).cost * _refund_fraction(side))
+	return _resale_gold(int(unit(kind).cost), side)
 
 func sell_value(side: int, company: Dictionary) -> int:
 	if company.round == round_no:
@@ -690,7 +729,7 @@ func sell_value(side: int, company: Dictionary) -> int:
 			return Economy.undo_value(self, side, company, false)
 		return int(unit(company.kind).cost)
 	var paid := int(company.get("paid", unit(company.kind).cost))
-	return floori(paid * _refund_fraction(side))
+	return _resale_gold(paid, side)
 
 func sell(side: int, id: int) -> String:
 	if phase != "deploy": return "仅军备阶段可出售"
@@ -827,9 +866,10 @@ func order(side: int, id: int, destination: Vector2, append: bool = false, enemy
 		c.focus = -1
 		c.retreat_hold = false
 		sim.policy.set_manual_lock(f.unit, sid)
-	elif append and is_rider and command.target >= 0 and not c.orders.is_empty() and c.orders[0].target < 0 and c.orders.back().target < 0:
-		# A future pursuit must not interrupt the current ground leg, even
-		# during breakthrough or turn. Charge, log and replay it normally.
+	elif append and not c.orders.is_empty() and c.orders[0].target < 0 and c.orders.back().target < 0 and (command.target < 0 or is_rider):
+		# Future movement or rider pursuit leaves the active leg and its
+		# movement state intact. Each new waypoint is still a paid order.
+		if command.target < 0 and command.point.distance_to(c.orders.back().point) <= Battle.ARRIVAL: return false
 		c.orders.append(command)
 	else:
 		var last = c.orders.back() if not c.orders.is_empty() else null
@@ -964,7 +1004,8 @@ func _finish():
 func next_income(side: int = 0) -> int:
 	if match_over or round_no >= int(cfg.rounds): return 0
 	# Index zero is the payout from round one, for use in round two.
-	var income := int(cfg.round_income[mini(round_no, cfg.round_income.size()) - 1])
+	var schedule: Array = cfg.quick_round_income if Economy.quick(self) else cfg.round_income
+	var income := int(schedule[mini(round_no, schedule.size()) - 1])
 	if passives_active():
 		income += Economy.passive_income(self, side)
 	if policies_enabled:

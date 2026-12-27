@@ -82,7 +82,12 @@ static func _add_wonder(model, side: int, troops: Array) -> void:
 		for i in 3:
 			var pos := Vector2(zone.end.x - 32 if side == 0 else zone.position.x + 32,
 				zone.position.y + zone.size.y * (i + 1) / 4.0)
-			troops.append(_extra(side, troops[i % count].kind, "mirage", pos, i))
+			var source = troops[i % count]
+			var profile: Dictionary = model.cfg.special_units.mirage.get("source_overrides", {}).get(model.unit(source.kind).id, {})
+			if profile.has("group_radius"):
+				var center: Vector2 = model.center(side, source.kind, source.cell, int(source.get("rot", 0)), int(source.get("density", 0)))
+				pos.y = clampf(center.y + (i - 1) * float(profile.group_radius), zone.position.y + 32, zone.end.y - 32)
+			troops.append(_extra(side, source.kind, "mirage", pos, i, 0, int(source.get("density", 0))))
 		return
 	if model.sites[side].is_empty():
 		return
@@ -178,11 +183,15 @@ func _apply_stats(u: Dictionary, entry: Dictionary) -> void:
 # applying overrides so decoys cannot evade projectiles like their source.
 static func apply_special(config: Dictionary, unit: Dictionary, special: String) -> void:
 	var spec: Dictionary = config.special_units[special]
+	var profile: Dictionary = spec.get("source_overrides", {}).get(unit.id, {})
 	for field in spec.get("clear", []):
 		unit.erase(field)
 	unit.merge(spec.set, true)
-	for field in spec.get("scale", {}):
-		unit[field] *= spec.scale[field]
+	unit.merge(profile.get("set", {}), true)
+	var scale: Dictionary = spec.get("scale", {}).duplicate()
+	scale.merge(profile.get("scale", {}), true)
+	for field in scale:
+		unit[field] *= scale[field]
 	if spec.set.has("count"):
 		unit.count = int(unit.count)
 

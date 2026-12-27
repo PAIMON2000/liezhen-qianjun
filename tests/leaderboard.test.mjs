@@ -20,6 +20,7 @@ function makeHost(settings = {boards}, platform = true) {
         loadCurrentPlayerLeaderboardScore({leaderboardId, collection, callback}) {
             state.requests.push([leaderboardId, collection]);
             const currentUserScore = state.account ? score(100, 44, state.account, state.nick) : null;
+            if (currentUserScore && state.avatar) currentUserScore.user.avatar = state.avatar;
             callback.onSuccess({currentUserScore});
         },
         loadLeaderboardScores({leaderboardId, collection, maxSize, callback}) {
@@ -35,7 +36,7 @@ function makeHost(settings = {boards}, platform = true) {
     const LzqjHost = platform ? {getLeaderboardManager: () => api} : undefined;
     const window = {LzqjHost, crypto: webcrypto};
     const script = source.replace("/*@@RANKCONFIG@@*/{}", JSON.stringify(settings));
-    runInNewContext(script, {window, TextEncoder, clearTimeout, setTimeout});
+    runInNewContext(script, {window, TextEncoder, URL, clearTimeout, setTimeout});
     const ranks = window.LzqjRanks;
     async function next() {
         for (let i = 0; i < 200; i++) {
@@ -50,6 +51,33 @@ function makeHost(settings = {boards}, platform = true) {
     }
     return {ranks, next, state, api, window};
 }
+
+test("TapTap avatar is cropped locally and a prior account cannot deliver a late portrait", async () => {
+    const {ranks, state, window} = makeHost();
+    const loads = [];
+    window.Image = class {
+        set src(value) { this.url = value; this.naturalWidth = 80; this.naturalHeight = 64; loads.push(this); }
+    };
+    window.document = {createElement() {
+        return {getContext: () => ({drawImage() {}}), toDataURL: () => "data:image/png;base64,AAAA"};
+    }};
+    state.avatar = {smallUrl:"https://example.test/first.png"};
+    ranks.init();
+    const first = await collect(ranks, 1);
+    assert.equal(first[0].type, "ready");
+    assert.equal(loads.length, 1);
+    state.account = "second-player";
+    state.avatar = {smallUrl:"https://example.test/second.png"};
+    ranks.init();
+    const second = await collect(ranks, 1);
+    assert.equal(second[0].type, "ready");
+    assert.equal(loads.length, 2);
+    loads[0].onload();
+    assert.equal(ranks.poll(), "[]");
+    loads[1].onload();
+    assert.deepEqual(JSON.parse(ranks.poll()), [{type:"avatar", data:"AAAA"}]);
+    assert.equal(state.submits.length, 0);
+});
 
 test("offline browser, empty config and inaccessible account never write scores", async () => {
     for (const [host, reason] of [

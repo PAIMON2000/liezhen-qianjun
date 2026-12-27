@@ -60,12 +60,13 @@ func run():
 			var r = Realm.new()
 			r.start_ember(f,f%3)
 			var cap = r.selected
-			check(r.base_tax(f)==36 and r.site_tax(cap)==36,"original capital tax")
+			check(r.base_tax(f)==54 and r.site_tax(cap)==54,"original capital tax")
+			check(r.base_tax(f)>r.upkeep(f),"capital supports the starting field army")
 			check(r.owner.size()==240 and r.owner.count(f)==1 and r.forces(f)==1,"one capital")
 			for n in 16:
 				if n!=f:
 					for house in [n,n+19,n+35]:
-						check(r.owner.count(house)==5 and r.base_tax(house)==120,"three houses per AI region")
+						check(r.owner.count(house)==5 and r.base_tax(house)==174,"three houses per AI region")
 			check(r.valid(cap,r.guard) and r.valid(cap,r.rebel),"adjacent objectives")
 			check(r.owner.count(16)==1 and r.owner.count(17)==13 and not r.owner.has(18), "all home cities occupied")
 			var rebel_armies := 0
@@ -131,10 +132,10 @@ func run():
 				if loaded.owner[i] != f: continue
 				if loaded.settlements[i] == Realm.Settlement.CITY:
 					major_count += 1
-					check(loaded.site_tax(i)==36,"major revenue")
+					check(loaded.site_tax(i)==54,"major revenue")
 				else:
-					check(loaded.site_tax(i)==21,"minor revenue")
-			check(major_count==3 and loaded.base_tax(f)==360,"three cities yield 30 percent")
+					check(loaded.site_tax(i)==30,"minor revenue")
+			check(major_count==3 and loaded.base_tax(f)==522,"three cities yield 162 of 522 tax")
 			check(loaded.income(f)>=15*Realm.TAX,"unified towns pay tax during truce")
 			var expected_gold = loaded.money[f]+loaded.income(f)-loaded.upkeep(f)
 			loaded.next_day()
@@ -202,10 +203,15 @@ func run():
 	for i in taxes.owner.size():
 		if taxes.owner[i]!=0: continue
 		taxes.owner[i] = 1
-		check(taxes.base_tax(0)==360-taxes.site_tax(i) and taxes.base_tax(1)==360+taxes.site_tax(i),"captured tax")
+		check(taxes.base_tax(0)==522-taxes.site_tax(i) and taxes.base_tax(1)==522+taxes.site_tax(i),"captured tax")
 		taxes.owner[i] = 0
 	var stalled = Realm.new()
 	stalled.start_ember(0,0)
+	# A deliberately over-budget field army still receives opening payroll aid.
+	var capital: int = stalled.selected
+	while stalled.upkeep(0) <= Realm.MAJOR_TAX:
+		stalled.army[capital].append(stalled.starter(0)[0])
+	stalled.strength[capital] = stalled.full_strength(stalled.army[capital])
 	stalled.next_day()
 	stalled.next_day()
 	check(stalled.upkeep(0)>Realm.MAJOR_TAX and stalled.income(0)==stalled.upkeep(0),"day three covers wages")

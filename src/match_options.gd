@@ -9,7 +9,7 @@ const PATH := "user://lzqj_match_options_v1.json"
 const AI_CLASSIC_ROUNDS := 15
 const AI_CLASSIC_LIFE := 10
 const AI_CLASSIC_GOLD := 550
-const AI_QUICK_GOLD := 400
+const AI_QUICK_GOLD := 460
 const QUICK_ROUNDS := 7
 const QUICK_LIFE := 5
 
@@ -79,9 +79,17 @@ func recruit_action(g) -> String:
 func draft_tip(model, direct := false) -> String:
 	if can_recruit(model, 0):
 		return "点兵牌招募，拖兵牌定点，拖部队移位" if direct else "点兵牌再点空地预览，拖到己方空地松手招募"
-	if model.can_upgrade(0): return "暂无可招募部队，可先动员或直接进场"
-	if model.round_no == model.cfg.rounds: return "末轮暂无可招募部队，可调整阵型后进场"
-	return "暂无可招募部队，%d 金可留至下回合" % model.gold[0]
+	if model.armies[0].size() >= model.company_limit(0):
+		return "军团已满编 %d/%d，可调整阵型" % [model.armies[0].size(), model.company_limit(0)]
+	var cheapest := -1
+	for kind in model.recruits(0):
+		if not model.unlocked(0, kind): continue
+		var price: int = model.price(0, kind)
+		if cheapest < 0 or price < cheapest: cheapest = price
+	var reason := "暂无可招募部队" if cheapest < 0 else "最低 %d 金，还差 %d 金" % [cheapest, maxi(0, cheapest - model.gold[0])]
+	if model.can_upgrade(0): return reason + " · 可先动员解锁"
+	if model.round_no == model.cfg.rounds: return reason + " · 末轮余金不再使用"
+	return "%s · %d 金可留至下回合" % [reason, model.gold[0]]
 
 
 func choose_ai_opening(model, index: int) -> bool:
@@ -134,6 +142,8 @@ func choose_difficulty(g, level: int) -> void:
 static func configure(model, short_game: bool) -> void:
 	if short_game:
 		model.cfg.rounds = QUICK_ROUNDS
+		model.cfg.initial_gold = AI_QUICK_GOLD
+		model.gold = [model.cfg.initial_gold, model.cfg.initial_gold]
 	model.cfg.life = QUICK_LIFE if short_game else AI_CLASSIC_LIFE
 	model.life = [model.cfg.life, model.cfg.life]
 

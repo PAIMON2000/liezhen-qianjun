@@ -32,7 +32,7 @@ func finishSync() -> void:
 	check(seat == 0, "only host stops frames")
 	stopped = true
 
-func pair(a: String, b: String, fast: bool) -> Array:
+func pair(a: String, b: String, fast: bool, draft_reserve := 0) -> Array:
 	var factions := [ids.find(a), ids.find(b)]
 	var peers := []
 	for i in 2:
@@ -47,6 +47,8 @@ func pair(a: String, b: String, fast: bool) -> Array:
 			game.phase = "result"
 			if not game.advance():
 				return []
+		for side in 2:
+			game.gold[side] += draft_reserve
 		peers.append(peer)
 	return peers
 
@@ -197,7 +199,8 @@ func run() -> bool:
 		for i in ids.size():
 			for slot in 3:
 				# Each faction plays both seats with each card in both modes.
-				var peers := pair(ids[i], ids[(i + 1) % ids.size()], fast)
+				# Fund two upgrades and both purchases before testing discount transfer.
+				var peers := pair(ids[i], ids[(i + 1) % ids.size()], fast, 400 if fast else 0)
 				if not exchange(peers, [slot, slot], true):
 					push_error("draft %s slot %d quick %s" % [ids[i], slot, fast])
 					return false

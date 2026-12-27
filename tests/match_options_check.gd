@@ -40,20 +40,28 @@ func _initialize() -> void:
 			var fast = Model.new(7008)
 			Options.configure_ai(fast, true)
 			fast.factions = [nation,nation]
-			check(fast.cfg.rounds == 7 and fast.gold == [400,400] and fast.life == [5,5], "AI quick")
+			check(fast.cfg.rounds == 7 and fast.gold == [460,460] and fast.life == [5,5], "AI quick")
 			fast.enable_policies()
 			var quote: int = fast.ai_opening_cost(index)
 			var original_gold: int = fast.gold[0]
 			var preview = Options.new()
 			check(preview.choose_ai_opening(fast, index) and preview.can_reselect(fast), "AI opening can be reselected")
+			check(preview.can_recruit(fast,0), "quick first turn can reinforce every opening %d/%d" % [nation,index])
 			if nation == 0 and index == 0:
-				check(preview.draft_tip(fast).contains("80 金可留") and not preview.can_recruit(fast,0), "quick first turn explains unavailable recruitment")
+				check(fast.gold[0] == 140 and preview.draft_tip(fast).contains("招募"), "quick Oak first turn teaches expansion")
 			check(fast.gold[0] == original_gold - quote, "actual opening cost %d/%d" % [nation,index])
 			check(preview.reselect(fast) and fast.gold[0] == original_gold and fast.next_id == 0 and fast.armies[0].is_empty(), "reselect restores starting gold and IDs")
 			fast.enable_policies()
 			check(fast.gold[0] == original_gold, "no duplicate faction income")
 			check(fast.choose_opening(index) and fast.armies[0].size() == 3, "quick preset %d/%d" % [nation,index])
 			check(fast._deploy_opening(1, index) and fast.armies[1].size() == 3, "mirrored quick preset %d/%d" % [nation, index])
+			for side in 2:
+				var cheapest: int = fast.recruits(side).filter(func(k): return fast.unlocked(side,k)).reduce(func(a,b): return a if fast.price(side,a) <= fast.price(side,b) else b)
+				var before: int = fast.gold[side]
+				var cost: int = fast.price(side,cheapest)
+				var cell: Vector2i = fast.nearest_deployment_cell(side, cheapest, Vector2i.ZERO)
+				check(fast.buy(side,cheapest,cell) == "" and fast.gold[side] == before - cost, "affordable, legal first recruit %d/%d side %d" % [nation,index,side])
+				check(fast.sell(side,fast.armies[side].back().id) == "" and fast.gold[side] == before, "first recruit undo restores budget %d/%d side %d" % [nation,index,side])
 			for side in 2:
 				for i in fast.armies[side].size():
 					var area: Rect2i = fast.company_rect(fast.armies[side][i])
@@ -75,6 +83,8 @@ func _initialize() -> void:
 			var draft = duel.draft()
 			check(draft.cfg.rounds == rounds and draft.cfg.life == life and draft.life == [life, life], "both drafts agree")
 			check(duel.battle.cfg.rounds == rounds and duel.battle.life == [life, life], "authoritative round limits")
+			var opening_gold := 460 if quick else 550
+			check(draft.cfg.initial_gold == opening_gold and draft.gold == [opening_gold,opening_gold] and duel.battle.gold == draft.gold, "network draft uses the selected economy")
 		check(model.choose_opening(0), "take preset")
 		options.begin_draft(model)
 		check(not options.warning(model).is_empty(), "opening alone does not spend the remainder")
@@ -82,6 +92,7 @@ func _initialize() -> void:
 		check(options.warning(model).is_empty(), "new unit suppresses prompt")
 		check(model.sell(0, model.armies[0].back().id) == "", "undo recruit")
 		check(not options.warning(model).is_empty(), "undo restores prompt")
+		model.gold[0] = maxi(model.gold[0], model.upgrade_cost(0))
 		check(model.upgrade(0) and options.warning(model).is_empty(), "upgrade suppresses prompt")
 		model.phase = "result"
 		check(model.advance(), "round two")

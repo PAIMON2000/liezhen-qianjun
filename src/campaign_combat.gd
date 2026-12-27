@@ -85,6 +85,7 @@ const BLOCK_FRONT = 0.9
 const BLOCK_SIDE = 0.3
 const DIRECT_BLOCK = 0.25
 const FRIENDLY_DAMAGE_SCALE := 0.5
+const CANNON_IMPACT_RADIUS := 12.0
 const MELEE_FRONT = 0.3
 const MELEE_SIDE = 0.1
 const COUNTER_MULTIPLIER = 3
@@ -105,6 +106,9 @@ const MELEE_STAGGER_FALLBACK := 4.0
 const MELEE_STAGGER_MAX := 8.0
 const BLAST_SHOVE_BASE := 15.0
 var friendly_hits := 0
+# Last projectile warning tick per friendly recipient, for the battle captions.
+const FRIENDLY_WARNING_COOLDOWN_SECONDS := 3
+var friendly_hit_ticks := {}
 var charges := 0
 var charge_breaks := 0
 var _pending_shoves := {}
@@ -115,14 +119,13 @@ var evasions := 0
 var _musket_volley := {}
 var review_stats: Array[Dictionary] = []
 
-func queue_damage(attacker: int, target: Man, amount: float, counter_attack := false) -> void:
+func queue_damage(attacker: int, target: Man, amount: float, counter_attack := false, friendly_scale := FRIENDLY_DAMAGE_SCALE) -> void:
 	var reduction := minf(amount, army[target.unit].armor)
 	review_stats[target.unit].armor_blocked += reduction
 	amount = maxf(1.0, amount - reduction)
-	# Friendly damage is half the equivalent enemy hit after armor,
-	# including the normal one-point minimum before scaling.
+	# Scale friendly damage after armor and the normal one-point minimum.
 	if (attacker < split) == (target.unit < split):
-		amount *= FRIENDLY_DAMAGE_SCALE
+		amount *= friendly_scale
 	_credit(target.id, attacker, amount)
 	if counter_attack:
 		var key := attacker * men.size() + target.id
@@ -269,10 +272,10 @@ func _check_progress() -> void:
 		var goal: Vector2
 		if not c.orders.is_empty():
 			key = c.orders[0]
-			goal = c.orders[0].destination(army)
+			goal = movement_goal(c)
 		elif c.target >= 0:
 			key = Vector2i(k, c.target)
-			goal = army[c.target].center
+			goal = movement_goal(c)
 		elif c.searching:
 			key = c.search_goal
 			goal = c.search_goal
@@ -1161,12 +1164,13 @@ func _intercept(a:Vector2,b:Vector2,source:int,skip:Array = []) -> int:
 	return hit
 
 func _impact(shot:Shot,m:Man,amount:float) -> bool:
+	var cannon := behavior_of(army[shot.unit]) == "cannon"
 	if army[m.unit].ranged_evasion > 0 and rng.randf() < army[m.unit].ranged_evasion:
 		m.blocked_at = tick
 		evasions += 1
 		review_stats[m.unit].ranged_evaded += 1
 		return false
-	if army[m.unit].arrow_shield > 0 and army[shot.unit].splash == 0 and behavior_of(army[shot.unit]) != "cannon":
+	if army[m.unit].arrow_shield > 0 and army[shot.unit].splash == 0 and not cannon:
 		var facing = m.face.dot(m.pos.direction_to(shot.origin))
 		var chance = BLOCK_FRONT if facing >= DEFENSE_ARC else (BLOCK_SIDE if facing > -DEFENSE_ARC else 0.0)
 		chance *= army[m.unit].arrow_shield
@@ -1176,11 +1180,21 @@ func _impact(shot:Shot,m:Man,amount:float) -> bool:
 			blocks += 1
 			review_stats[m.unit].blocked_damage += amount
 			return false
-	if (m.unit < split) == (shot.unit < split): friendly_hits += 1
-	if army[shot.unit].splash > 0:
+	if (m.unit < split) == (shot.unit < split):
+		friendly_hits += 1
+		var cooldown := FRIENDLY_WARNING_COOLDOWN_SECONDS * hz
+		if tick - int(friendly_hit_ticks.get(m.unit, -cooldown)) >= cooldown:
+			friendly_hit_ticks[m.unit] = tick
+	if army[shot.unit].splash > 0 or cannon:
 		review_stats[shot.unit].splash_hits += 1
-	queue_damage(shot.unit, m, amount)
+	queue_damage(shot.unit, m, amount, false, 1.0 if cannon else FRIENDLY_DAMAGE_SCALE)
 	return true
+
+func _cannon_burst(shot: Shot, center: Vector2, axis: Vector2) -> void:
+	for m: Man in _candidates(center, center, CANNON_IMPACT_RADIUS):
+		if m.pos.distance_squared_to(center) < CANNON_IMPACT_RADIUS * CANNON_IMPACT_RADIUS:
+			_impact(shot, m, shot.power)
+	cue_projectile("burst", center, axis, CANNON_IMPACT_RADIUS, shot.unit)
 
 # Radial blast shove applies velocity directly because missiles resolve after
 # separation; the next tick's _advance_shoves steps it out with warmup.
@@ -1213,16 +1227,22 @@ func _resolve_missiles():
 		if _query_phase == QueryPhase.SCAN and missiles.size() > 1:
 			_index_impacts()
 		if shot.straight:
+			var cannon := behavior_of(army[shot.unit]) == "cannon"
 			var a = shot.origin.lerp(shot.goal,shot.progress(tick-1))
 			var b = shot.origin.lerp(shot.goal,shot.progress(tick))
 			if a == b:
+				if cannon:
+					if tick < shot.arrival: continue
+					_cannon_burst(shot, shot.goal, Vector2.ZERO)
 				missiles.remove_at(i)
 				continue
 			var structure_hit := -1
 			if policy and PolicyCombat.is_siege_engine(army[shot.unit]):
 				structure_hit = policy.segment_structure(int(shot.unit >= split), a, b, shot.structure_hits)
 			if structure_hit >= 0:
-				cue_projectile("burst", Geometry2D.get_closest_point_to_segment(policy.structures[structure_hit].pos, a, b), a.direction_to(b), 0.0, shot.unit)
+				var point := Geometry2D.get_closest_point_to_segment(policy.structures[structure_hit].pos, a, b)
+				if cannon: _cannon_burst(shot, point, a.direction_to(b))
+				else: cue_projectile("burst", point, a.direction_to(b), 0.0, shot.unit)
 				policy.damage_structure(structure_hit, shot.power, int(shot.unit >= split), self)
 				missiles.remove_at(i)
 				continue
@@ -1237,16 +1257,20 @@ func _resolve_missiles():
 						wall_first = float(wall.dist) <= body_dist
 					if wall_first:
 						# Solid houses/walls absorb direct fire; arcing shots clear them.
-						cue_projectile("burst" if army[shot.unit].kind == "cannon" else "dust", wall.point, a.direction_to(b), 0.0, shot.unit)
+						if cannon: _cannon_burst(shot, wall.point, a.direction_to(b))
+						else: cue_projectile("dust", wall.point, a.direction_to(b), 0.0, shot.unit)
 						missiles.remove_at(i)
 						continue
 			if hit >= 0:
-				_impact(shot,men[hit],shot.power)
+				if cannon: _cannon_burst(shot, men[hit].pos, a.direction_to(b))
+				else:
+					_impact(shot,men[hit],shot.power)
+					cue_projectile("spark", men[hit].pos, a.direction_to(b), 0.0, shot.unit)
 				shot.impacted = true
-				cue_projectile("burst" if army[shot.unit].kind == "cannon" else "spark", men[hit].pos, a.direction_to(b), 0.0, shot.unit)
 			if not shot.impacted and tick < shot.arrival: continue
 			if not shot.impacted:
-				cue_projectile("burst" if army[shot.unit].kind == "cannon" else "dust", shot.goal, Vector2.ZERO, 0.0, shot.unit)
+				if cannon: _cannon_burst(shot, shot.goal, Vector2.ZERO)
+				else: cue_projectile("dust", shot.goal, Vector2.ZERO, 0.0, shot.unit)
 		else:
 			var splash := army[shot.unit].splash
 			var arrow_area := army[shot.unit].arrow_area
@@ -1270,7 +1294,7 @@ func _resolve_missiles():
 			if splash > 0:
 				cue_projectile("rocket" if army[shot.unit].volley > 1 else "stone", shot.goal, Vector2.ZERO, splash, shot.unit)
 			else:
-				cue_projectile("spark" if closest >= 0 or area_hits > 0 else "dust", shot.goal, shot.origin.direction_to(shot.goal), 0.0, shot.unit)
+				cue_projectile("spark" if closest >= 0 or area_hits > 0 else "dust", shot.goal, shot.origin.direction_to(shot.goal), arrow_area, shot.unit)
 			if policy and splash > 0 and PolicyCombat.is_siege_engine(army[shot.unit]):
 				policy.splash_structures(shot.goal, splash, shot.power, int(shot.unit >= split), self)
 		missiles.remove_at(i)
@@ -1284,6 +1308,33 @@ func _credit(target_id: int, source: int, amount: float) -> void:
 	if _dirty_flag[target_id] == 0:
 		_dirty_flag[target_id] = 1
 		_dirty_targets.append(target_id)
+
+# Transfer already-resolved damage while preserving attacker attribution.
+func redirect_pending(from_id: int, to_id: int, amount: float) -> void:
+	var fraction := clampf(amount / maxf(pending[from_id], 0.00001), 0.0, 1.0)
+	var width := men.size()
+	var total := 0.0
+	for source in team_count + 1:
+		total += _incoming_by[source * width + from_id]
+	pending[from_id] -= amount
+	pending[to_id] += amount
+	if _dirty_flag[to_id] == 0:
+		_dirty_flag[to_id] = 1
+		_dirty_targets.append(to_id)
+	if total <= 0.0:
+		return
+	for source in team_count + 1:
+		var key := source * width + from_id
+		var share := _incoming_by[key] * fraction
+		if share <= 0.0:
+			continue
+		_incoming_by[key] -= share
+		_incoming_by[source * width + to_id] += share
+		if _counter_by.has(key):
+			var counter: float = _counter_by[key] * fraction
+			_counter_by[key] -= counter
+			var dest := source * width + to_id
+			_counter_by[dest] = _counter_by.get(dest, 0.0) + counter
 
 func _apply_pending(c: Company) -> void:
 	for m in c.men:

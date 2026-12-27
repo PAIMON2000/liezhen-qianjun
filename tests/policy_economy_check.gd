@@ -42,12 +42,14 @@ func income_checks() -> void:
 	plain.round_no = 5
 	plain.phase = "deploy"
 	check(not plain.policy_due(0) and not plain.choose_policy(0, 1), "no opt-in")
-	check(plain.gold[0] == 550 and plain.next_income() == 250, "no passive outside economy")
+	check(plain.gold[0] == 550 and plain.next_income() == 350, "no passive outside economy")
 	for fast in [false, true]:
 		var nil := draft("pharaoh", fast)
 		nil.enable_policies()
-		check(nil.gold == [565, 550], "Nile opening income applied once")
-		check(nil.next_income() == 225, "Nile second income")
+		var initial := 460 if fast else 550
+		var schedule: Array = nil.cfg.quick_round_income if fast else nil.cfg.round_income
+		check(nil.gold == [initial + 15, initial], "Nile opening income applied once")
+		check(nil.next_income() == int(schedule[0]) + 15, "Nile second income")
 		var due := 3 if fast else 5
 		check(nil.policy_round() == due and not nil.choose_policy(0, 0), "choice round")
 		nil.round_no = due
@@ -64,13 +66,13 @@ func income_checks() -> void:
 		]:
 			var game := grant(item[0], fast)
 			var passive := 15 if item[0] == "pharaoh" else 0
-			check(game.gold[0] == 550 + passive + item[1], item[0] + " initial reward")
+			check(game.gold[0] == initial + passive + item[1], item[0] + " initial reward")
 			game.gold[0] = 0
-			var base := int(game.cfg.round_income[due - 1])
+			var base := int(schedule[due - 1])
 			check(game.next_income() == base + passive + item[2], item[0] + " later reward")
 			if item[0] == "pharaoh":
 				game.round_no += 2
-				check(game.next_income() == game.cfg.round_income[due + 1] + 15 + item[1], "Nile schedule")
+				check(game.next_income() == schedule[due + 1] + 15 + item[1], "Nile schedule")
 			if item[0] == "holy_see":
 				game.life[0] = ceili(game.cfg.life / 2.0)
 				check(game.next_income() == base + 25, "at least half, including three of five")
@@ -90,30 +92,44 @@ func income_checks() -> void:
 			check(game.choose_policy(0, 1) and game.gold[0] == before + item[2], item[0] + " capped tax")
 	var pair := draft("zhendan", false, "tsardom")
 	next(pair, 0)
-	check(pair.gold == [790, 785], "win and loss passive")
+	check(pair.gold == [830, 825], "win and loss passive")
 	next(pair)
-	check(pair.gold == [1010, 1005], "draw gives neither")
+	check(pair.gold == [1100, 1095], "draw gives neither")
 	var merchant := draft("sultanate")
 	for bank in [49, 50, 99, 150, 251, 900]:
 		merchant.gold[0] = bank
-		check(merchant.next_income() == 210 + mini(25, (bank / 50) * 5), "interest step")
+		check(merchant.next_income() == 250 + mini(25, (bank / 50) * 5), "interest step")
 	var norse := grant("north_sea")
 	norse.outcome = 0
 	norse.fighters = [{"side":1, "company":{"alive":0}, "special":"shadow"}]
-	check(norse.next_income() == 320, "special excluded from loot")
+	check(norse.next_income() == 420, "special excluded from loot")
 	for i in 7:
 		norse.fighters.append({"side":1, "company":{"alive":0}})
-	check(norse.next_income() == 350, "loot cap plus victory")
+	check(norse.next_income() == 450, "loot cap plus victory")
 	norse.match_over = true
 	check(norse.next_income() == 0 and not norse.advance(), "no postgame rewards")
 
 func shop_checks() -> void:
+	for faction in ["gaul", "rhine", "khanate"]:
+		var preview := draft(faction)
+		preview.round_no = preview.policy_round()
+		preview.tiers[0] = 3
+		var budget: int = preview.gold[0]
+		var roster: Array = preview.armies.duplicate(true)
+		var next_id: int = preview.next_id
+		var predicted := {}
+		for kind in preview.recruits(0):
+			predicted[kind] = preview.Economy.price(preview, 0, kind, preview.Economy.ECONOMY)
+		check(preview.policy[0] == -1 and preview.gold[0] == budget and preview.armies == roster and preview.next_id == next_id, faction + " card preview is read-only")
+		check(preview.choose_policy(0, preview.Economy.ECONOMY), faction + " policy selected")
+		for kind in predicted:
+			check(preview.price(0, kind) == predicted[kind], faction + " selected price matches card preview")
 	var rhine := draft("rhine")
-	check(rhine.upgrade_cost(0) == 90 and rhine.upgrade(0) and rhine.upgrade_cost(0) == 210, "two upgrade discounts")
+	check(rhine.upgrade_cost(0) == 120 and rhine.upgrade(0) and rhine.upgrade_cost(0) == 270, "two upgrade discounts")
 	var peacock := draft("peacock")
-	check(peacock.price(0, 86) == 217 and peacock.price(0, 87) == 313, "tier three rounding")
+	check(peacock.price(0, 86) == 336 and peacock.price(0, 87) == 414, "tier three rounding")
 	var horses := grant("khanate")
-	check(horses.price(0, 58) == 104 and horses.price(0, 59) == 140 and horses.price(0, 61) == 145, "mounted discount")
+	check(horses.price(0, 58) == 72 and horses.price(0, 59) == 116 and horses.price(0, 61) == 135, "mounted discount")
 	for item in [["gaul", 4, 31, 60], ["rhine", 10, 11, 45], ["crowns", 108, 109, 15]]:
 		var game := grant(item[0], false, 2 if item[0] == "crowns" else 1)
 		game.tiers[0] = 3
@@ -123,11 +139,15 @@ func shop_checks() -> void:
 		check(game.price(0, item[1]) == first - item[3], "discount preview")
 		check(game.buy(0, item[1], Vector2i.ZERO) == "", "first discounted")
 		check(game.price(0, item[2]) == second, "no second discount")
+		if item[0] != "crowns":
+			check(game.Economy.price(game, 0, item[2], game.Economy.ECONOMY) == second, "preview respects occupied first discount")
 		check(game.buy(0, item[2], Vector2i(6, 0)) == "", "second purchase")
 		check(game.sell_value(0, game.armies[0][0]) == first, "transfer preview")
 		check(game.sell(0, 0) == "" and game.gold[0] == bank - second + item[3], "discount follows retained recruit")
 		check(game.armies[0][0].paid == second - item[3], "updated actual price")
 		check(game.sell(0, 1) == "" and game.gold[0] == bank, "undo conserves money")
+		if item[0] != "crowns":
+			check(game.Economy.price(game, 0, item[1], game.Economy.ECONOMY) == first - item[3], "preview respects restored discount after refund")
 		check(game.buy(0, item[1], Vector2i.ZERO) == "", "reclaim only one offer")
 		next(game)
 		check(game.price(0, item[1]) == first - item[3], "reset discount")

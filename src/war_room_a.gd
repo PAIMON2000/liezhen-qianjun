@@ -126,6 +126,8 @@ static func _formats(g, ox: float) -> void:
 	AT.labeled_button(g, "direct_army", direct, "", true, true, 14, true)
 	AT.tc(g, direct.get_center().x, 298, "直接布阵", 15, AT.primary_ink(g), true)
 	AT.tc(g, direct.get_center().x, 317, "%s · %d金" % [entries[0].name, g.game.ai_opening_cost(0)], 11, AT.primary_ink(g))
+	var remaining: int = g.game.gold[0] - g.game.ai_opening_cost(0)
+	AT.tc(g, ox + 320, 347, "回合胜利扣对手 1 命 · 直接布阵后余 %d 金" % maxi(0, remaining), 11, AT.IVORY)
 
 
 static func _picker_top(g, ox: float, title: String) -> void:

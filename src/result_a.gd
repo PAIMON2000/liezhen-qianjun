@@ -185,10 +185,13 @@ static func _draw_daily(g) -> void:
 		AT.banner(g, int(g.pixels.factions[side]), cx - 74 if side == 0 else cx + 74, 78, 30, away)
 	AT.tc(g, cx, 122, title, 26, Color("f2d8a0"), true)
 	AT.ornament(g, cx, 133, 238, Color(199/255.0, 162/255.0, 98/255.0, 0.55))
-	AT.tc(g, cx, 165, "本次 %d 分   ·   今日最佳 %d 分" % [g.daily.score, g.daily.best], 18, Color("a8d9c1"))
-	AT.tc(g, cx, 190, "刷新今日最佳" if g.daily.record else "同一阵容，试试不同的军令", 11, Color("bdab8e"))
+	AT.tc(g, cx, 154, "歼敌 %d 分   ·   余兵 %d 分" % [g.daily.enemy_points, g.daily.survivor_points], 14, AT.IVORY)
+	AT.tc(g, cx, 174, "基础 %d 分 × %d%%" % [g.daily.enemy_points + g.daily.survivor_points, g.daily.result_percent], 14, Color("bdab8e"))
+	AT.tc(g, cx, 201, "本次 %d 分   ·   今日最佳 %d 分" % [g.daily.score, g.daily.best], 18, Color("a8d9c1"))
 	if not g.daily.storage_ok():
-		AT.tc(g, cx, 208, "存储不可用，成绩仅本次有效", 10, Color("ee8170"))
+		AT.tc(g, cx, 224, "存储不可用，成绩仅本次有效", 11, Color("ee8170"))
+	elif g.daily.record:
+		AT.tc(g, cx, 224, "刷新今日最佳", 11, Color("bdab8e"))
 	_at_button(g, "daily_board", Rect2(cx - 196, 248, 110, 44), "排行榜", false)
 	_at_button(g, "review_round", Rect2(cx - 75, 248, 122, 44), "精彩回放", false, int(g.flow.result_index) >= 0)
 	_at_button(g, "daily_retry", Rect2(cx + 58, 248, 138, 44), "再次挑战", true)

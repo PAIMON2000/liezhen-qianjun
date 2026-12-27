@@ -6,6 +6,7 @@ const Economy = preload("res://src/policy_economy.gd")
 const AURA = 180.0
 const AURA_SQUARED = AURA * AURA
 const BLIZZARD_SECONDS = 15
+const MIRAGE_SECONDS = 10
 const WALL_SECONDS = 6
 const WALL_DAMAGE_SCALE = 0.75
 const WALL_SPEED_SCALE = 1.2
@@ -40,6 +41,9 @@ var shots: Array[Dictionary]:
 
 var _saints := [-1, -1]
 var _mirages: Array[int] = []
+var _mirage_expiry: Dictionary = {}
+var _mirage_cover: Dictionary = {}
+var _mirage_seconds: int
 var _fallback_scale := PackedFloat32Array()
 var _phoenix := [false, false]
 var _origin := PackedVector2Array()
@@ -57,6 +61,7 @@ var _manual := {}
 
 func _init(sim, adapter) -> void:
 	var game = adapter.campaign
+	_mirage_seconds = int(game.cfg.special_units.mirage.get("duration_seconds", MIRAGE_SECONDS))
 	shields.resize(sim.men.size())
 	_wall_until.resize(sim.team_count)
 	_wall_until.fill(-1)
@@ -99,6 +104,10 @@ func _init(sim, adapter) -> void:
 		match adapter.companies[k].get("special", ""):
 			"mirage":
 				_mirages.append(k)
+				var profile: Dictionary = game.cfg.special_units.mirage.get("source_overrides", {}).get(standard.id, {})
+				_mirage_expiry[k] = int(profile.get("duration_seconds", _mirage_seconds)) * sim.hz
+				if float(profile.get("cover", 0.0)) > 0.0:
+					_mirage_cover[k] = {"fraction":float(profile.cover), "radius_squared":float(profile.get("cover_radius", AURA)) ** 2}
 			"saint":
 				_saints[side] = k
 		if wonders[1 - side] == "tsardom":
@@ -355,17 +364,16 @@ func oak_guarded(sim, man, side: int) -> bool:
 
 func resolve(sim) -> void:
 	siege.resolve(sim)
+	_redirect_mirage_damage(sim)
+	# Until expiry each decoy takes damage through the normal soldier path.
 	for k in _mirages:
+		if sim.tick < _mirage_expiry[k]:
+			continue
 		var c = sim.army[k]
 		if c.alive == 0:
 			continue
-		var vanish: bool = sim.tick >= 4 * sim.hz
 		for m in c.men:
-			if sim.pending[m.id] > 0:
-				vanish = true
-				break
-		if vanish:
-			for m in c.men:
+			if m.hp > 0:
 				sim.pending[m.id] = m.hp
 	for k in sim.team_count:
 		var scale := 1.0
@@ -407,6 +415,36 @@ func resolve(sim) -> void:
 			for m in c.men:
 				if m.hp > 0 and m.hp < c.max_hp and _near_site(side, m.pos):
 					m.hp = minf(c.max_hp, m.hp + c.max_hp * 0.03)
+
+# A low-tier decoy can absorb a share of incoming damage for nearby real friends.
+# Each point spends real remaining decoy HP; one hit cannot be redirected twice.
+func _redirect_mirage_damage(sim) -> void:
+	if _mirage_cover.is_empty():
+		return
+	for victim in sim.men:
+		if victim.hp <= 0 or victim.unit in _mirages or sim.pending[victim.id] <= 0.0:
+			continue
+		var victim_side: int = int(victim.unit >= sim.split)
+		var guards := []
+		var cover := 0.0
+		for k in _mirage_cover:
+			if int(k >= sim.split) != victim_side or sim.tick >= _mirage_expiry[k]:
+				continue
+			var company = sim.army[k]
+			var profile: Dictionary = _mirage_cover[k]
+			if company.alive == 0 or victim.pos.distance_squared_to(company.center) > profile.radius_squared:
+				continue
+			cover = maxf(cover, profile.fraction)
+			for man in company.men:
+				if man.hp > sim.pending[man.id]:
+					guards.append(man)
+		var remaining: float = sim.pending[victim.id] * cover
+		for guard in guards:
+			if remaining <= 0.0:
+				break
+			var amount: float = minf(remaining, guard.hp - sim.pending[guard.id])
+			sim.redirect_pending(victim.id, guard.id, amount)
+			remaining -= amount
 
 func prevent_rout(sim, k: int, c) -> bool:
 	var side := int(k >= sim.split)

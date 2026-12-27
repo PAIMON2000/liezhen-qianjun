@@ -193,6 +193,9 @@ func ensure_pixel_matchup(g) -> void:
 func compact_draft(_g) -> bool:
 	return false
 
+func deployment_tools(g) -> bool:
+	return g.game.phase == "deploy" and not g._on_map() and not g.flow.replaying and not g.tutorial.lesson and not g.tutorial.uses_overlay() and not g.policies.editing and not g.policies.pending(g)
+
 func draw_page(g):
 	g._ensure_pixel_matchup()
 	if g.tutorial.uses_overlay():
@@ -229,10 +232,6 @@ func draw_page(g):
 	if g.dialog == "history":
 		g.archive.draw(g)
 		return
-	if g.dialog == "battle_stats":
-		page_ground(g)
-		_battle_stats(g)
-		return
 	if g.game.phase == "opening":
 		if g.room.active and g.home.mode != "ai": g.home.draw(g)
 		elif g.room.active: g.room.draw(g)
@@ -248,6 +247,7 @@ func draw_page(g):
 		g._header()
 	if g.game.phase == "deploy" and not compact_draft(g) and g.dialog == "" and not g.policies.editing and not g.settings_open and not (g.duel and g.online_panel.blocks(g)):
 		var left: float = g.UI.content_bounds(g.w).end.x - 72
+		if deployment_tools(g): left -= 2 * ribbon.WIDTH + ribbon.COLUMN_GAP + 8
 		var can_rotate: bool = g.game.supports_rotation and not (g.duel and g.duel.locked) and not g.policies.pending(g)
 		if can_rotate and g.preview == g.NO_CELL:
 			var chosen: Dictionary = g.game.find_company(g._my_side(), g.selected_id)
@@ -272,6 +272,25 @@ func draw_page(g):
 		if g.duel and not g.in_result_hold():
 			g._text(0, g.h - 32, g.w, "同步下一回合…", 13, g.GOLD)
 	elif not g.in_result_hold(): g._result()
+	if deployment_tools(g) and not compact_draft(g) and ribbon.available(g) and not g._dragging_card():
+		var keys := []
+		var active_keys := []
+		var layout := battle_ribbon_layout(g)
+		for key in layout:
+			if key == "menu": continue
+			g.buttons[key] = layout[key]
+			keys.append(key)
+		if g.deploy_flags_visible: active_keys.append("toggle_flags")
+		if g.damage_marks_visible: active_keys.append("toggle_marks")
+		if "chart_open" in g and g.chart_open: active_keys.append("mini_map")
+		if g.battle_stats_open: active_keys.append("battle_stats")
+		ribbon.draw(g, keys, active_keys, true)
+	if battle_stats_available(g) and g.dialog == "" and not g.settings_open and not g._dragging_card() and not (g.duel and g.online_panel.blocks(g)):
+		if g.game.phase == "deploy" and not deployment_tools(g) and not compact_draft(g):
+			g.buttons["battle_stats"] = battle_stats_shortcut(g)
+			ribbon.draw_item(g, "battle_stats", "统计", g.battle_stats_open)
+		if g.battle_stats_open:
+			_battle_stats(g)
 	if g.game.phase == "result" and not g.in_result_hold() and g.dialog == "" and not g.settings_open and not _result_uses_a(g) and not g.flow.replaying:
 		_a_button(g, "battle_stats", Rect2(g.w / 2 + 48, 12, 118, 40), "部队统计", false, true, 13)
 	if g.dialog == "policies": g.policies.details(g)
@@ -284,7 +303,7 @@ func page_ground(g) -> void:
 	if AT.mist(g) and g.dialog in ["ranks","honors"]:
 		AT.home_backdrop(g)
 		AT.hanging(g,Rect2(g.w*0.5-280,-44,560,g.h+76))
-	elif AT.mist(g) and (g.dialog in ["history","battle_stats","policies"] or g.policies.pending(g)):
+	elif AT.mist(g) and (g.dialog in ["history","policies"] or g.policies.pending(g)):
 		AT.reading_desk(g)
 	else:
 		AT.camp(g, 0.42)
@@ -444,10 +463,8 @@ func _stage(g) -> String:
 func battle_score_bounds(g) -> Rect2:
 	return Rect2(g.w / 2 - 182, 0, 364, 60)
 
-const RIBBON_GAP := 1.0
 const RIBBON_RIGHT_MARGIN := 6.0
 # Stay below the top-right platform corner (56px) and above the bottom playback buttons (h - 58).
-const RIBBON_TOP_LIMIT := 60.0
 const RIBBON_BOTTOM_LIMIT := 62.0
 
 func dragging_order(g) -> bool:
@@ -457,27 +474,23 @@ func battle_ribbon_layout(g) -> Dictionary:
 	if g.tutorial.lesson:
 		return {}
 	if dragging_order(g): return {"menu": AT.menu_box(g)}
+	var draft := deployment_tools(g)
+	if draft and g._dragging_card(): return {"menu": AT.menu_box(g)}
 	var keys := []
-	if not g.battle_tools_folded:
-		if not g.flow.replaying and not g.duel: keys.append("book")
-		if g.policies.can_view(g): keys.append("policies")
+	if draft or not g.battle_tools_folded:
+		if battle_stats_available(g): keys.append("battle_stats")
+		if not g.flow.replaying and (draft or not g.duel): keys.append("book")
+		if draft or g.policies.can_view(g): keys.append("policies")
 		if "chart_open" in g:
 			keys.append("toggle_flags")
 			keys.append("mini_map")
-	keys.append("tools_unfold" if g.battle_tools_folded else "tools_fold")
-	var heights := {}
-	var total := 0.0
-	for key in keys:
-		var h := 44.0
-		heights[key] = h
-		total += h
-	total += maxf(0.0, float(keys.size() - 1)) * RIBBON_GAP
-	var x: float = g.UI.content_bounds(g.w).end.x - ribbon.WIDTH - RIBBON_RIGHT_MARGIN
-	var y := roundf((RIBBON_TOP_LIMIT + g.h - RIBBON_BOTTOM_LIMIT - total) * 0.5)
+		keys.append("toggle_marks")
+	var toggle := "tools_unfold" if g.battle_tools_folded else "tools_fold"
+	var edge: float = g.UI.content_bounds(g.w).end.x - RIBBON_RIGHT_MARGIN
+	var bottom: float = g.h - RIBBON_BOTTOM_LIMIT
 	var rects := {"menu": AT.menu_box(g)}
-	for key in keys:
-		rects[key] = Rect2(x, y, ribbon.WIDTH, heights[key])
-		y += heights[key] + RIBBON_GAP
+	rects.merge(ribbon.tool_grid(keys, edge, bottom - 44.0 - ribbon.ROW_GAP, 44.0))
+	if not draft: rects[toggle] = Rect2(edge - ribbon.WIDTH, bottom - 44.0, ribbon.WIDTH, 44.0)
 	return rects
 
 func _battle_controls(g) -> Array:
@@ -499,6 +512,7 @@ func _battle_obstacles(g, tight := false) -> Array:
 	else:
 		boxes.append(battle_score_bounds(g))
 	for link in _battle_controls(g): boxes.append(link[1])
+	if battle_stats_available(g) and g.battle_stats_open: boxes.append(battle_stats_overlay_bounds(g))
 	return boxes
 
 func _battle_header(g) -> void:
@@ -516,8 +530,10 @@ func _battle_header(g) -> void:
 		g.buttons[link[0]] = link[1]
 		keys.append(link[0])
 	if g.buttons.has("toggle_flags") and g.flags_visible: active.append("toggle_flags")
+	if g.buttons.has("toggle_marks") and g.damage_marks_visible: active.append("toggle_marks")
 	if "chart_open" in g and g.chart_open and g.buttons.has("mini_map"): active.append("mini_map")
-	ribbon.draw(g, keys, active)
+	if g.battle_stats_open and g.buttons.has("battle_stats"): active.append("battle_stats")
+	ribbon.draw(g, keys, active, true)
 	var cx: float = g.w / 2
 	for side in 2:
 		var dir := 2 * side - 1
@@ -549,8 +565,8 @@ func header(g):
 	var right: float = g.UI.header_end(g.w, g.UI.content_bounds(g.w).end.x)
 	if AT.mist(g): AT.Art.veil(g, Rect2(g.w*0.5-230,0,400,56), 0.80)
 	AT.menu(g, "menu", false, true)
-	var links := ["book"]
-	if g.game.policies_enabled: links.append("policies")
+	var links := [] if deployment_tools(g) else ["book"]
+	if not deployment_tools(g) and g.game.policies_enabled: links.append("policies")
 	for i in links.size():
 		g.buttons[links[i]] = Rect2(g.w * 0.5 - 154, 1 + i * 29, 66, 27)
 	ribbon.draw(g, links, [])
@@ -594,13 +610,14 @@ func _deploy_header_a(g) -> void:
 	else:
 		AT.Art.surface(g, g.UI.skin(g), Rect2(ox+164, 12, 326, 44), "panel")
 	AT.menu(g, "menu", false, true)
-	var links := [["deploy_view",162,76,_stage(g)],["book",394,48,"图鉴"]]
+	var links := [["deploy_view",162,76,_stage(g)]]
+	if not deployment_tools(g): links.append(["book",394,48,"图鉴"])
 	var hidden: bool = not g.world and not g.duel and not g.tutorial.lesson and g.game.armies[1-g._my_side()].is_empty()
 	if hidden:
 		AT.tc(g, ox+266, 49, "敌阵隐藏", 10, AT.TITLE)
 	if not g.deploy_overview:
 		links.append(["deploy_side",238,56,"看敌方" if g.deploy_shift < 0.5 else "看我方"])
-	if g.game.policies_enabled: links.append(["policies",442,48,"国策"])
+	if not deployment_tools(g) and g.game.policies_enabled: links.append(["policies",442,48,"国策"])
 	for entry in links:
 		var area := Rect2(ox+entry[1],12,entry[2],44)
 		if hidden and entry[0] == "deploy_side":
@@ -682,6 +699,9 @@ func projected_gold(g) -> int:
 func _mobilization(g, y: float, projected := -1) -> void:
 	var me: int = g._my_side()
 	var left: float = g.UI.content_bounds(g.w).end.x - 156.0
+	if deployment_tools(g):
+		left -= 2 * ribbon.WIDTH + ribbon.COLUMN_GAP + 8
+		if g.duel: left = g.UI.content_bounds(g.w).position.x + 6
 	if AT.mist(g) and not g.world and not g.duel and not g.tutorial.lesson:
 		var area := Rect2(left-4, y-44, 154, 44)
 		var cost: int = g.game.upgrade_cost(me)
@@ -916,7 +936,7 @@ func _a_button(g, key: String, area: Rect2, title: String, primary := false, ena
 	AT.labeled_button(g, key, area, title, primary, enabled, size)
 
 func overview_centered(g) -> bool:
-	return is_equal_approx(g.zoom, g.FULL_VIEW) and g.camera_pan.is_zero_approx()
+	return is_equal_approx(g.zoom, g.camera.battle_min_zoom(g)) and g.camera_pan.is_equal_approx(g.camera.overview_pan(g))
 
 # Lower-left stamina diamonds use 13x13 pixel line-art on integer
 # coordinates (no AA polygons/lines). Regen fills interior rows bottom-up in whole
@@ -1015,17 +1035,18 @@ func battle_bar(g):
 	var f = g.game.fighter(g.inspected_enemy if g.inspected_enemy >= 0 else g.selected_id)
 	var preview := dragging_order(g) and _route_detail != ""
 	var guard: bool = not dragging_order(g) and g.input.can_guard(g, f)
-	var extend: bool = guard or (not dragging_order(g) and g.input.can_extend_route(g, f))
+	var extend: bool = guard or (not dragging_order(g) and g.input.can_pursue_route(g, f))
+	var ground_route: bool = not dragging_order(g) and g.input.can_extend_route(g, f)
 	if preview:
 		AT.tl(g, bounds.position.x + 8, y + 44, g.attack_hint, 13, AT.IVORY, start - bounds.position.x - 14)
 		AT.tl(g, bounds.position.x + 8, y + 61, _route_detail, 12, g.GOLD, start - bounds.position.x - 14)
 	elif extend:
 		var choosing: bool = g.input.picking_pursuit(g)
 		var summary := "%s · 移动 %d 段后整队" % [f.company.name, f.company.orders.size()]
-		var note := "点按选敌 · 拖出续令 · 再耗 1 点"
+		var note := "拖路线末端续令 · 再耗 1 点"
 		if guard:
 			summary = "拖向敌军追击 · 迎击可架枪"
-			note = "迎击耗 1 点 · 出圈继续追击"
+			note = "拖路线末端续令 · 每段 1 点" if ground_route else "迎击耗 1 点 · 出圈继续追击"
 			var guarded: int = g.game.sim.guard_target(f.company)
 			if guarded >= 0:
 				var rider = g.game.sim.army[guarded]
@@ -1044,6 +1065,9 @@ func battle_bar(g):
 		AT.tl(g, bounds.position.x + 8, y + 44, summary, 12, AT.IVORY, start - bounds.position.x - 124)
 		AT.tl(g, bounds.position.x + 8, y + 61, note, 12, g.GOLD, start - bounds.position.x - 124)
 		field_link(g, "route_append", Rect2(start - 108, y + 12, 100, 44), "取消选敌" if choosing else ("迎击骑队" if guard else "到点追击"), 14)
+	elif ground_route:
+		AT.tl(g, bounds.position.x + 8, y + 44, "%s · 移动 %d 段" % [f.company.name, f.company.orders.size()], 12, AT.IVORY, start - bounds.position.x - 14)
+		AT.tl(g, bounds.position.x + 8, y + 61, "拖路线末端续令 · 每段 1 点", 12, g.GOLD, start - bounds.position.x - 14)
 	elif g.options.standard_ai(g) and g.selected_id >= 0 and g.undo_orders.is_empty():
 		AT.tl(g, bounds.position.x + 8, y + 41, "拖动这支部队下令", 13, AT.IVORY, 161)
 		AT.tl(g, bounds.position.x + 8, y + 58, "拖向空地移动，拖向敌军攻击", 11, AT.MUTED, 161)
@@ -1055,7 +1079,7 @@ func battle_bar(g):
 		AT.tl(g, bounds.position.x + 8, y + 58, "每次下令消耗 1 格体力 · 轻点查看", 10, AT.MUTED, 161)
 	var width := 196.0
 	var left := bounds.position.x + 174.0
-	if preview or extend:
+	if preview or extend or ground_route:
 		pass # The drag preview spans both text columns.
 	elif g.notice_time > 0:
 		g._text(left, y + 39, width, g.notice, 13, Color("f2d8a0"))
@@ -1153,7 +1177,8 @@ func result(g):
 	if g.flow.daily_active:
 		g._text(x, y+29, 400, "每日残局   ·   " + g.daily.day_key, 15, g.DIM)
 		g._text(x, y+69, 400, title, 28, g.GOLD)
-		g._text(x, y+113, 400, "本次 %d 分   ·   今日最佳 %d 分" % [g.daily.score, g.daily.best], 18, g.GREEN)
+		g._text(x, y+96, 400, "歼敌 %d 分 · 余兵 %d 分 · ×%d%%" % [g.daily.enemy_points, g.daily.survivor_points, g.daily.result_percent], 13, g.DIM)
+		g._text(x, y+121, 400, "本次 %d 分   ·   今日最佳 %d 分" % [g.daily.score, g.daily.best], 18, g.GREEN)
 		var note = "刷新今日最佳" if g.daily.record else "同一阵容，试试不同的军令"
 		if not g.daily.storage_ok(): note = "存储不可用，成绩仅本次有效"
 		g._text(x, y+143, 400, note, 14, g.DIM)
@@ -1201,55 +1226,94 @@ func result(g):
 func _result_uses_a(g) -> bool:
 	return not g.flow.replaying
 
+
+func battle_stats_available(g) -> bool:
+	if g.in_result_hold() or g.tutorial.lesson or g.flow.replaying:
+		return false
+	if deployment_tools(g): return true
+	if g.flow.has_previous_stats(g): return true
+	if g.game.sim == null or not g.game.sim.has_method("company_stats"): return false
+	if g.game.phase == "result": return true
+	return g.game.phase in ["deploy", "battle"] and (g.options.standard_ai(g) or g.duel != null)
+
+
+func battle_stats_shortcut(g) -> Rect2:
+	if deployment_tools(g) or compact_draft(g): return battle_ribbon_layout(g).get("battle_stats", Rect2())
+	if g.game.phase == "deploy":
+		var edge: float = g.UI.content_bounds(g.w).end.x - 1.0
+		return Rect2(edge - 72 - 74, 58, 74, 44)
+	return battle_ribbon_layout(g).get("battle_stats", Rect2())
+
+
+func battle_stats_overlay_bounds(g) -> Rect2:
+	var left: float = g.UI.content_bounds(g.w).position.x + 4
+	if g.game.phase == "deploy" and not g.flow.has_previous_stats(g): return Rect2(left, 58, 176, 106)
+	return Rect2(left, 58, 176, 170 if g.game.phase == "result" else 208)
+
+
+func battle_stat_rows(g) -> Array:
+	if not battle_stats_available(g): return []
+	if g.flow.has_previous_stats(g): return g.flow.last_round_stats
+	if g.game.phase == "deploy" or g.game.sim == null: return []
+	var rows: Array = g.game.sim.company_stats()
+	if g.game.phase != "battle": return rows
+	var me: int = g._my_side()
+	# A concealed enemy unit cannot be inspected through the live chart.
+	return rows.filter(func(row):
+		return row.side == me or row.is_misc or not g.game.sim.army[row.index].concealed)
+
+
 func _battle_stats(g) -> void:
 	const UnitCounters = preload("res://src/unit_counters.gd")
-	const PER_PAGE := 5
-	var width: float = g.UI.content_bounds(g.w).size.x
-	var height := minf(g.h - 16.0, 420.0)
-	var x := roundf((g.w - width) * 0.5)
-	var y := roundf((g.h - height) * 0.5)
-	g.draw_rect(Rect2(0, 0, g.w, g.h), Color(3/255.0, 11/255.0, 18/255.0, 0.48))
-	AT.chamfer(g, Rect2(x, y, width, height), 8.0, Color(5/255.0, 15/255.0, 25/255.0, 0.94), AT.CARD_BORDER, AT.BUTTON_HIGHLIGHT)
-	_a_button(g, "battle_stats_close", Rect2(x + 10, y + 8, 74, 44), "返回", false, true, 14)
-	_a_button(g, "stats_side_0", Rect2(x + 96, y + 8, 108, 44), "我方部队", g.battle_stats_side == 0, true, 14)
-	_a_button(g, "stats_side_1", Rect2(x + 212, y + 8, 108, 44), "敌方部队", g.battle_stats_side == 1, true, 14)
-	var rows: Array = []
-	if g.game.sim and g.game.sim.has_method("company_stats"):
-		rows = g.game.sim.company_stats()
+	if g.game.phase == "deploy" and not g.flow.has_previous_stats(g):
+		var empty_box := battle_stats_overlay_bounds(g)
+		deploy_panels.append(empty_box)
+		for key in g.buttons.keys():
+			if Rect2(g.buttons[key]).intersects(empty_box): g.buttons.erase(key)
+		AT.chamfer(g, empty_box, 4.0, Color(5/255.0, 15/255.0, 25/255.0, 0.88), AT.CARD_BORDER, AT.BUTTON_HIGHLIGHT)
+		_a_button(g, "battle_stats_close", Rect2(empty_box.position + Vector2(116, 4), Vector2(56, 44)), "收起", false, true, 13)
+		g._text(empty_box.position.x + 4, empty_box.position.y + 32, 108, "部队统计", 14, AT.IVORY)
+		g._text(empty_box.position.x + 4, empty_box.position.y + 65, 168, "暂无战斗记录", 13, AT.IVORY)
+		g._text(empty_box.position.x + 4, empty_box.position.y + 84, 168, "会战后显示贡献统计", 12, AT.MUTED)
+		return
+	var rows: Array = battle_stat_rows(g)
 	var me: int = g._my_side()
 	var side: int = me if g.battle_stats_side == 0 else 1 - me
-	var totals := UnitCounters.side_totals(rows, side)
-	g.renderer.text(g, x + 332, y + 33, width - 344, "伤害 %d · 歼敌 %d · 减员 %d" % [totals.dealt, totals.kills, totals.lost], 13, AT.EASY, null, HORIZONTAL_ALIGNMENT_LEFT)
-	g.renderer.text(g, x + 14, y + 78, width - 28, "伤害为对敌方造成的有效伤害，误伤另计", 11, AT.MUTED, null, HORIZONTAL_ALIGNMENT_LEFT)
-	var table_x := x + 12.0
-	var table_w := width - 24.0
-	var weights := [0.30, 0.14, 0.14, 0.11, 0.16, 0.15]
-	var titles := ["部队", "伤害", "承伤", "歼敌", "减员", "剩余"]
-	var col_x: Array = []
-	var acc := table_x
-	for i in weights.size():
-		col_x.append(acc)
-		acc += table_w * weights[i]
-	for i in titles.size():
-		var cw: float = table_w * float(weights[i]) - 6.0
-		var align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_CENTER
-		g.renderer.text(g, col_x[i] + (4 if i == 0 else 0), y + 103, cw, titles[i], 12, Color("b9aa90"), null, align)
-	var page_data := UnitCounters.rows_for_side(rows, side, g.battle_stats_page, PER_PAGE)
+	var metric: String = g.battle_stats_metric
+	var per_page := 3 if g.game.phase == "result" else 5
+	var page_data := UnitCounters.rows_for_side(rows, side, g.battle_stats_page, per_page, metric)
 	var items: Array = page_data.items
-	var row_h := 23.0
-	var top := y + 111.0
+	var box := battle_stats_overlay_bounds(g)
+	var row_h := 19.0
+	var top := box.position.y + 65.0
+	var count := maxi(1, items.size())
+	var paging: bool = int(page_data.pages) > 1
+	box.size.y = 65.0 + count * row_h + (46.0 if paging else 5.0)
+	var x := box.position.x
+	var y := box.position.y
+	# The chart is an ordinary HUD overlay, not a modal. Only its own bounds
+	# consume pointer input. Keep the rest of the battlefield live.
+	deploy_panels.append(box)
+	for key in g.buttons.keys():
+		if Rect2(g.buttons[key]).intersects(box): g.buttons.erase(key)
+	AT.chamfer(g, box, 4.0, Color(5/255.0, 15/255.0, 25/255.0, 0.88), AT.CARD_BORDER, AT.BUTTON_HIGHLIGHT)
+	_a_button(g, "stats_side_1" if g.battle_stats_side == 0 else "stats_side_0", Rect2(x + 4, y + 4, 54, 44), "我方 ↔" if g.battle_stats_side == 0 else "敌方 ↔", true, true, 12)
+	_a_button(g, "stats_taken" if metric == "dealt" else "stats_damage", Rect2(x + 60, y + 4, 54, 44), "输出 ↔" if metric == "dealt" else "承伤 ↔", true, true, 12)
+	_a_button(g, "battle_stats_close", Rect2(x + 116, y + 4, 56, 44), "收起", false, true, 13)
+	var totals := UnitCounters.side_totals(rows, side)
+	var round_no: int = g.game.round_no - (1 if g.game.phase == "deploy" else 0)
+	var round_label := "%d回合%s · 合计 %d" % [round_no, "实时" if g.game.phase == "battle" else "战后", int(totals[metric])]
+	g.renderer.text(g, x + 7, y + 61, box.size.x - 14, round_label, 11, AT.IVORY, null, HORIZONTAL_ALIGNMENT_LEFT)
+	var maximum := 1
+	for row in rows:
+		maximum = maxi(maximum, int(row[metric]))
 	if items.is_empty():
-		g._text(table_x, y + 178, table_w, "暂无部队战斗记录", 14, AT.MUTED)
+		g._text(x + 4, top + 13, box.size.x - 8, "暂无战斗记录", 12, AT.MUTED)
 	for i in items.size():
 		var r: Dictionary = items[i]
 		var row_top := top + i * row_h
-		g.draw_rect(Rect2(table_x, row_top, table_w, row_h - 2), Color(5/255.0, 15/255.0, 25/255.0, 0.54) if i % 2 == 0 else Color(5/255.0, 15/255.0, 25/255.0, 0.26))
-		if int(page_data.page) == 0 and i == 0 and not bool(r.get("is_misc", false)):
-			g.draw_rect(Rect2(table_x, row_top, 4, row_h - 2), AT.ICON_GOLD)
-		var misc := bool(r.get("is_misc", false))
-		var baseline := row_top + 16.0
 		var caption := str(r.get("name", ""))
-		if not misc:
+		if not bool(r.get("is_misc", false)):
 			var serial := 0
 			var total := 0
 			for other in rows:
@@ -1257,22 +1321,19 @@ func _battle_stats(g) -> void:
 					total += 1
 					if other.index <= r.index: serial += 1
 			if total > 1: caption += " · %d" % serial
-		var vals: Array = [caption, str(r.get("dealt", 0)), str(r.get("taken", 0)),
-			str(r.get("kills", 0)), "-" if misc else str(r.get("lost", 0)), "-" if misc else str(r.get("left", 0))]
-		for j in vals.size():
-			var cw: float = table_w * float(weights[j]) - 6.0
-			var align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT if j == 0 else HORIZONTAL_ALIGNMENT_CENTER
-			var ink: Color = AT.TITLE if (int(page_data.page) == 0 and i == 0 and j == 0 and not misc) else AT.IVORY
-			g.renderer.text(g, col_x[j] + (8 if j == 0 else 0), baseline, cw - (8 if j == 0 else 0), vals[j], 12, ink, null, align)
-	var box := Rect2(table_x, y + height - 104.0, table_w, 54.0)
-	AT.chamfer(g, box, 5.0, Color(5/255.0, 15/255.0, 25/255.0, 0.62), AT.BUTTON_BORDER, AT.BUTTON_HIGHLIGHT)
-	var tips: Array = UnitCounters.advice(rows, side)
-	for i in mini(3, tips.size()):
-		g.renderer.text(g, box.position.x + 8, box.position.y + 15 + i * 17, box.size.x - 16, str(tips[i]), 11, AT.GOOD if i == 0 else AT.IVORY, null, HORIZONTAL_ALIGNMENT_LEFT)
-	var by := y + height - 45.0
-	_a_button(g, "stats_prev", Rect2(table_x, by, 86, 40), "上一页", false, int(page_data.page) > 0, 13)
-	_a_button(g, "stats_next", Rect2(table_x + 94, by, 86, 40), "下一页", false, int(page_data.page) < int(page_data.pages) - 1, 13)
-	g._text(table_x + 184, by + 25, 110, "%d / %d" % [int(page_data.page) + 1, int(page_data.pages)], 13, AT.MUTED)
+		var value: int = int(r[metric])
+		var ink: Color = AT.TITLE if int(page_data.page) == 0 and i == 0 else AT.IVORY
+		g.renderer.text(g, x + 7, row_top + 11, 105, caption, 11, ink, null, HORIZONTAL_ALIGNMENT_LEFT)
+		g.renderer.text(g, x + 112, row_top + 11, 57, str(value), 11, ink, null, HORIZONTAL_ALIGNMENT_RIGHT)
+		var bar := Rect2(x + 7, row_top + 14, box.size.x - 14, 3)
+		g.draw_rect(bar, Color("5a64634b"))
+		bar.size.x *= float(value) / float(maximum)
+		g.draw_rect(bar, g.pixels.inks[side] if metric == "dealt" else Color("d5ac6b"))
+	if paging:
+		var by := top + count * row_h + 2.0
+		_a_button(g, "stats_prev", Rect2(x + 4, by, 52, 44), "上页", false, int(page_data.page) > 0, 12)
+		_a_button(g, "stats_next", Rect2(x + 120, by, 52, 44), "下页", false, int(page_data.page) < int(page_data.pages) - 1, 12)
+		g._text(x + 58, by + 27, 60, "%d/%d" % [int(page_data.page) + 1, int(page_data.pages)], 12, AT.MUTED)
 
 func modal(g):
 	g.buttons.clear()
@@ -1379,6 +1440,12 @@ func modal(g):
 			if remaining < cheapest:
 				note += "，还差 %d 金" % (cheapest-remaining)
 				action = "仅动员"
+		if g.tutorial.lesson and g.tutorial.lesson.stage == "upgrade":
+			var rider = g.tutorial.lesson.RIDER_KIND
+			var rider_price: int = g.game.price(me, rider)
+			detail = "动员 %d 金 → 余额 %d 金" % [cost, remaining]
+			note = "再招募%s %d 金，剩 %d 金" % [g.game.unit(rider).name, rider_price, remaining - rider_price]
+			action = "确认动员 %d 金" % cost
 	elif g.dialog == "sell":
 		var me: int = g._my_side()
 		var company = g.game.find_company(me,g.selected_id)
@@ -1524,6 +1591,7 @@ func battle_range(g):
 	g._show_range(center,offsets,c.reach,f.side,c.skirmish or (not c.fallback and c.evade_ticks == 0 and c.safe_ticks == 0),c.axis)
 
 func landing_marks(g, sim):
+	if not g.damage_marks_visible: return
 	var marked = []
 	for shot in sim.missiles:
 		var radius = sim.army[shot.unit].splash
@@ -1545,8 +1613,8 @@ func soldier_scale(g):
 	return 0.81
 
 func unit_scale(g) -> float:
-	var zoom_factor: float = g.deploy_zoom if g.game.phase == "deploy" else g.zoom
-	return minf(g.w / 720.0, g._view_rect().size.y / 240.0) * zoom_factor * g._soldier_scale()
+	var world_scale: float = g._deploy_scale() if g.game.phase == "deploy" else g._battle_scale()
+	return world_scale * Pixels.FIELD_CELL_WORLD / (2.0 * Pixels.FIELD_EXTENT) * g._soldier_scale()
 
 # Units draw all the way to the bottom window edge in battle; command bar text,
 # pips and buttons render on top instead of hiding units in a reserved band.
@@ -1569,7 +1637,7 @@ static func _get_fog_texture() -> GradientTexture2D:
 		_fog_texture.height = 128
 	return _fog_texture
 
-func _fog_band(g, edge_a: Vector2, edge_b: Vector2, inward: Vector2, depth: float, strength: float) -> void:
+func _fog_band(g, edge_a: Vector2, edge_b: Vector2, inward: Vector2, depth: float, strength: float, ink := Color("172c32")) -> void:
 	var steps := 10
 	for i in steps:
 		var t0 := float(i) / steps
@@ -1581,24 +1649,32 @@ func _fog_band(g, edge_a: Vector2, edge_b: Vector2, inward: Vector2, depth: floa
 		var q2 := edge_b + inward * depth * t1
 		var q3 := edge_a + inward * depth * t1
 		g.draw_polygon(PackedVector2Array([q0, q1, q2, q3]), PackedColorArray([
-			Color("172c32", a0), Color("172c32", a0), Color("172c32", a1), Color("172c32", a1)]))
+			Color(ink, a0), Color(ink, a0), Color(ink, a1), Color(ink, a1)]))
 
 func _fog_edge_puffs(g, edge_a: Vector2, edge_b: Vector2, inward: Vector2, depth: float, seed: float) -> void:
 	var tex := _get_fog_texture()
 	var length := edge_a.distance_to(edge_b)
 	if length < 4.0: return
-	var count := maxi(1, ceili(length / 115.0))
+	# Scale the original fog texture with the projected edge, so its puffs
+	# don't spill across the whole battlefield in the tactical overview.
+	var puff_scale := clampf(depth / 115.0, 0.2, 1.0)
+	var count := maxi(1, ceili(length / (115.0 * puff_scale)))
+	var screen := Rect2(0, 0, g.w, g.h)
 	for i in count + 1:
 		var t := float(i) / maxf(float(count), 1.0)
 		var wave := sin(float(i) * 2.37 + seed)
 		var drift := sin(float(i) * 4.91 + seed * 1.7)
 		var base := edge_a.lerp(edge_b, t)
-		var dark_size := Vector2(290.0 + wave * 45.0, 250.0 + drift * 35.0)
-		var dark_center := base + inward * (depth * 0.1 + wave * 20.0)
-		g.draw_texture_rect(tex, Rect2(dark_center - dark_size / 2, dark_size), false, Color("20383f", 0.68))
-		var mist_size := Vector2(235.0 + drift * 38.0, 185.0 + wave * 28.0)
-		var mist_center := base + inward * (depth * 0.34 + drift * 24.0)
-		g.draw_texture_rect(tex, Rect2(mist_center - mist_size / 2, mist_size), false, Color("8ea8a3", 0.17))
+		var dark_size := Vector2(290.0 + wave * 45.0, 250.0 + drift * 35.0) * puff_scale
+		var dark_center := base + inward * (depth * 0.1 + wave * 20.0 * puff_scale)
+		var dark_box := Rect2(dark_center - dark_size / 2, dark_size)
+		if screen.intersects(dark_box):
+			g.draw_texture_rect(tex, dark_box, false, Color("20383f", 0.68))
+		var mist_size := Vector2(235.0 + drift * 38.0, 185.0 + wave * 28.0) * puff_scale
+		var mist_center := base + inward * (depth * 0.34 + drift * 24.0 * puff_scale)
+		var mist_box := Rect2(mist_center - mist_size / 2, mist_size)
+		if screen.intersects(mist_box):
+			g.draw_texture_rect(tex, mist_box, false, Color("8ea8a3", 0.17))
 
 func minimap_fog(g, box: Rect2) -> void:
 	_fog_band(g, box.position, Vector2(box.end.x, box.position.y), Vector2.DOWN, 11.0, 0.85)
@@ -1606,31 +1682,45 @@ func minimap_fog(g, box: Rect2) -> void:
 	_fog_band(g, box.position, Vector2(box.position.x, box.end.y), Vector2.RIGHT, 11.0, 0.85)
 	_fog_band(g, Vector2(box.end.x, box.position.y), box.end, Vector2.LEFT, 11.0, 0.85)
 
+func war_fog_depth(g) -> float:
+	var scale: float = g._deploy_scale() if g.game.phase == "deploy" else g._battle_scale()
+	return clampf(g.camera.FOG_EDGE_DEPTH * scale, 24.0, 300.0)
+
 func war_fog(g) -> void:
 	var outer: Rect2 = g.game.BATTLEFIELD
 	var arena := Rect2(g.project(outer.position), g.project(outer.end) - g.project(outer.position))
-	var depth := clampf(280.0 * g._battle_scale(), 115.0, 300.0)
-	var solid := Color("0b171d", 0.97)
-	if arena.position.x > 0.0:
-		g.draw_rect(Rect2(0, 0, minf(g.w, arena.position.x), g.h), solid)
-	if arena.end.x < g.w:
-		g.draw_rect(Rect2(clampf(arena.end.x, 0, g.w), 0, g.w, g.h), solid)
-	if arena.position.y > 0.0:
-		g.draw_rect(Rect2(0, 0, g.w, minf(g.h, arena.position.y)), solid)
-	if arena.end.y < g.h:
-		g.draw_rect(Rect2(0, clampf(arena.end.y, 0, g.h), g.w, g.h), solid)
-	if arena.position.x > -depth and arena.position.x < g.w:
-		_fog_band(g, Vector2(arena.position.x, 0), Vector2(arena.position.x, g.h), Vector2.RIGHT, depth, 0.94)
-		_fog_edge_puffs(g, Vector2(arena.position.x, maxf(0.0, arena.position.y)), Vector2(arena.position.x, minf(g.h, arena.end.y)), Vector2.RIGHT, depth, 1.1)
-	if arena.end.x > 0 and arena.end.x < g.w + depth:
-		_fog_band(g, Vector2(arena.end.x, g.h), Vector2(arena.end.x, 0), Vector2.LEFT, depth, 0.94)
-		_fog_edge_puffs(g, Vector2(arena.end.x, maxf(0.0, arena.position.y)), Vector2(arena.end.x, minf(g.h, arena.end.y)), Vector2.LEFT, depth, 2.7)
-	if arena.position.y > -depth and arena.position.y < g.h:
-		_fog_band(g, Vector2(0, arena.position.y), Vector2(g.w, arena.position.y), Vector2.DOWN, depth, 0.94)
-		_fog_edge_puffs(g, Vector2(maxf(0.0, arena.position.x), arena.position.y), Vector2(minf(g.w, arena.end.x), arena.position.y), Vector2.DOWN, depth, 4.2)
-	if arena.end.y > 0 and arena.end.y < g.h + depth:
-		_fog_band(g, Vector2(g.w, arena.end.y), Vector2(0, arena.end.y), Vector2.UP, depth, 0.94)
-		_fog_edge_puffs(g, Vector2(maxf(0.0, arena.position.x), arena.end.y), Vector2(minf(g.w, arena.end.x), arena.end.y), Vector2.UP, depth, 5.9)
+	var depth := war_fog_depth(g)
+	var solid := Color("172c32")
+	var screen := Rect2(0, 0, g.w, g.h)
+	var visible := arena.intersection(screen)
+	if not visible.has_area():
+		g.draw_rect(screen, solid)
+		return
+	# Match the opaque exterior to the start of the gradient. Clip the
+	# four strips without overlapping them or crossing the visible corners.
+	for box: Rect2 in [
+		Rect2(0, 0, g.w, visible.position.y),
+		Rect2(0, visible.end.y, g.w, g.h - visible.end.y),
+		Rect2(0, visible.position.y, visible.position.x, visible.size.y),
+		Rect2(visible.end.x, visible.position.y, g.w - visible.end.x, visible.size.y)]:
+		if box.has_area(): g.draw_rect(box, solid)
+	var tl := arena.position
+	var tr := Vector2(arena.end.x, arena.position.y)
+	var bl := Vector2(arena.position.x, arena.end.y)
+	var br := arena.end
+	# Anchor the clouds to the actual field edges rather than the viewport.
+	# Their spacing stays stable as the player pans across the world.
+	var edges := []
+	for edge in [[tl, bl, Vector2.RIGHT, 1.1], [tr, br, Vector2.LEFT, 2.7],
+		[tl, tr, Vector2.DOWN, 4.2], [bl, br, Vector2.UP, 5.9]]:
+		var bounds := Rect2(edge[0], edge[1] - edge[0]).grow(depth * 1.6)
+		if not bounds.intersects(screen): continue
+		edges.append(edge)
+		_fog_band(g, edge[0], edge[1], edge[2], depth, 1.0, solid)
+	# All clouds sit above all gradients so perpendicular edges don't clip
+	# their soft silhouettes at the corners.
+	for edge in edges:
+		_fog_edge_puffs(g, edge[0], edge[1], edge[2], depth, edge[3])
 
 func building_areas(g, features) -> void:
 	if features == null or not dragging_order(g): return
@@ -1765,6 +1855,7 @@ func board(g):
 	if g.game.policies_enabled: g.policy_field.events(g)
 	g.effects.projectiles.draw(g)
 	residue.draw_smoke(g, sim, residue_view, g.Pixels.FIELD_EXTENT * unit_scale, view_tick)
+	g.effects.projectiles.draw_damage_ranges(g)
 	if dragging_order(g): building_areas(g, sim.features)
 	g.camera_pan = base_pan
 	if g.tutorial.uses_overlay() and not g.tutorial.uses_battle_hud():
@@ -2015,6 +2106,9 @@ func route_detail(g, current: Dictionary, orders: Array, route: PackedVector2Arr
 		g.attack_hint = "%s · 畅行约 %.1f 秒 · 路线共 %d 点体力" % [action, length / maxf(1.0, c.speed), orders.size()]
 		var risk := rider_warning(g, current, route)
 		return cost + (" · " + risk if risk != "" else " · 未计交战和目标移动")
+	if g.pressed_key == "route_tail" and target < 0:
+		g.attack_hint = "追加移动 · 共 %d 段" % orders.size()
+		return cost
 	if c.kind == "archer" and c.arrow_area > 0 and target >= 0:
 		if c.evade_ticks > 0 and not c.skirmish: return "自动撤离中 · 不能下令"
 		if c.fallback: return cost + " · 当前近战"
@@ -2044,8 +2138,11 @@ func draw_orders(g, current: Dictionary):
 	var features = g.game.sim.features
 	var margin: float = clampf(current.company.extent + 14, 18, 90)
 	var previewing: bool = g.gesture == "unit" and g.moved and g.input.can_drop_unit(g, g.drag_point)
+	if previewing and g.pressed_key == "route_tail" and not g.input.tail_drag_valid(g, current):
+		previewing = false
+		_route_detail = "原路线已结束 · 未耗体力"
 	if previewing:
-		var target_id = g._attack_at(g.drag_point)
+		var target_id = g.input.drag_target(g, g.drag_point)
 		if target_id < 0 and not g.game.BATTLEFIELD.has_point(g.unproject(g.drag_point)):
 			g.attack_hint = "超出战场边界"
 			return
@@ -2059,11 +2156,11 @@ func draw_orders(g, current: Dictionary):
 		else:
 			var preview_order = g.game.make_order(current, destination, target_id)
 			if preview_order == null: return
-			if g.pressed_key != "route_append": orders.clear()
+			if not g.input.appending_route(g): orders.clear()
 			orders.append(preview_order)
 	if not previewing and current.company.focus >= 0:
 		orders.append(g.Model.Battle.Order.new(Vector2.ZERO,current.company.focus))
-	var sheep: Dictionary = g.game.wildlife.animal(g._attack_at(g.drag_point)) if previewing else g.game.wildlife.locked_target(g.game, current.id)
+	var sheep: Dictionary = g.game.wildlife.animal(g.input.drag_target(g, g.drag_point)) if previewing else g.game.wildlife.locked_target(g.game, current.id)
 	var wildlife_bounds := Rect2()
 	if not sheep.is_empty() and sheep.dead < 0:
 		wildlife_bounds = preload("res://src/wildlife_view.gd").screen_bounds(g, sheep)
@@ -2105,7 +2202,7 @@ func draw_orders(g, current: Dictionary):
 			elif g.attack_hint == "":
 				g.attack_hint = "锁定攻击 · " + g.game.fighters[order.target].company.name
 		elif not siege and not attacks_wildlife and unit_view(g).has_point(dest):
-			move_marker(g, dest)
+			move_marker(g, dest, i == orders.size() - 1 and (g.input.can_extend_route(g, current) or (previewing and not g.tutorial.lesson)))
 			if not current.company.ranged and (current.company.kind != "rider" or i == orders.size()-1):
 				_regroup_slots(g, current.company, order.point)
 				if g.attack_hint == "":
@@ -2135,7 +2232,7 @@ func draw_orders(g, current: Dictionary):
 	if blocked_preview:
 		# A rejected drag must not erase a previously issued command. Overlay the
 		# attempted movement in red and mark the invalid endpoint explicitly.
-		var start: Vector2 = last if g.pressed_key == "route_append" else g._company_pos(current)
+		var start: Vector2 = last if g.input.appending_route(g) else g._company_pos(current)
 		var route := _order_route(features, start, blocked_point, margin)
 		for i in range(1, route.size()):
 			g.draw_dashed_line(g.project(route[i - 1]), g.project(route[i]), Color("ff8b70"), 2, 6)
@@ -2200,7 +2297,7 @@ func _regroup_slots(g, c, point: Vector2) -> void:
 		if g.field.has_point(at):
 			g.draw_rect(Rect2((at - Vector2.ONE).round(), Vector2(3, 3)), Color(ROUTE_GOLD, 0.38), false, 1)
 
-func move_marker(g, pos: Vector2) -> void:
+func move_marker(g, pos: Vector2, extendable := false) -> void:
 	var p := pos.round()
 	# The foot of the pennant sits exactly on the destination.
 	for j in range(-3, 4):
@@ -2214,6 +2311,12 @@ func move_marker(g, pos: Vector2) -> void:
 		g.draw_rect(Rect2(p + Vector2(1, j-15), Vector2(w+2, 1)), ROUTE_INK)
 		if j > 0 and j < 8:
 			g.draw_rect(Rect2(p + Vector2(1, j-15), Vector2(w, 1)), Color("fff3ba") if j == 1 else (ROUTE_GOLD if j < 6 else Color("d57920")))
+
+	if extendable:
+		var plus := p + Vector2(11, -2)
+		g.draw_rect(Rect2(plus - Vector2(5, 5), Vector2(11, 11)), ROUTE_INK)
+		g.draw_rect(Rect2(plus - Vector2(3, 1), Vector2(7, 3)), ROUTE_GOLD)
+		g.draw_rect(Rect2(plus - Vector2(1, 3), Vector2(3, 7)), ROUTE_GOLD)
 
 func attack_marker(g, pos: Vector2, locked: bool, tag := Rect2()):
 	if not g.field.has_point(pos): return
@@ -2286,8 +2389,10 @@ func grid(g):
 		pending_layout["foot_color"] = tint
 		formation_body(g,g.selected_kind,me,tint,true,false,pending_layout)
 	if not g.tutorial.uses_overlay():
-		for entry in layouts:
-			formation_tag(g,entry[0],entry[1],entry[2],entry[3],entry[4])
+		for focused in [false, true]:
+			for entry in layouts:
+				if entry[4].selected != focused: continue
+				formation_tag(g,entry[0],entry[1],entry[2],entry[3],entry[4])
 		if not g.tutorial.lesson:
 			_deploy_legend(g)
 	if g.game.policies_enabled:
@@ -2508,15 +2613,33 @@ func _draw_standard(g, box: Rect2, side: int, selected: bool) -> void:
 	g.draw_rect(Rect2(pole - Vector2(0, 1), Vector2.ONE), g.WHITE)
 
 func _tag_hits_tools(g, rect: Rect2) -> bool:
-	return rect.intersects(Rect2(g.UI.content_bounds(g.w).end.x - 76, 56, 76, 100))
+	if battle_stats_available(g):
+		if rect.intersects(battle_stats_shortcut(g)): return true
+		if g.battle_stats_open and rect.intersects(battle_stats_overlay_bounds(g)): return true
+	if deployment_tools(g):
+		var layout := battle_ribbon_layout(g)
+		for key in layout:
+			if key != "menu" and rect.intersects(layout[key]): return true
+	var edge: float = g.UI.content_bounds(g.w).end.x
+	if deployment_tools(g): edge -= 2 * ribbon.WIDTH + ribbon.COLUMN_GAP + 8
+	return rect.intersects(Rect2(edge - 76, 56, 76, 100))
 
 func formation_tag(g, kind: int, side: int, color: Color, pending: bool, layout: Dictionary) -> void:
 	if pending: return
+	if deployment_tools(g) and not g.deploy_flags_visible: return
 	# The banner reports fighting strength, including reserves outside the preview.
 	var count_text := str(int(g.game.unit(kind).count))
 	if layout.has("local_guard"): count_text="守%d" % layout.local_guard
 	var compact := compact_draft(g)
 	var size := Vector2(38 if count_text.length() < 3 else 44, 16 if compact else 18)
+	# At the furthest zoom, a fixed-size pennant can cover several adjacent
+	# formations. Keep distant badges within their individual deployment area.
+	var distant: bool = g.deploy_zoom < 0.9
+	var packed: bool = g.deploy_zoom < 0.55
+	if distant:
+		var span: Vector2 = layout.area.size.floor().max(Vector2(5, 6))
+		packed = packed or span.x < 20 or span.y < 12
+		size = (Vector2(11, 9) if packed else Vector2(24 if count_text.length() < 3 else 28, 12)).min(span)
 	# Keep the pennant anchored at the formation centre, just like in combat.
 	var chosen := Rect2(layout.center - size / 2, size)
 	var tag_view: Rect2 = g.field
@@ -2530,6 +2653,15 @@ func formation_tag(g, kind: int, side: int, color: Color, pending: bool, layout:
 	if layout.get("id",-1) >= 0: g.deploy_tags[layout.id] = [side,chosen]
 
 	var selected: bool = layout.get("selected", false) or color == g.GOLD
+	if distant:
+		g.draw_rect(chosen, g.GOLD if selected else g.UI.INK)
+		g.draw_rect(chosen.grow(-1), _company_dye(g, side))
+		if packed:
+			g._unit_icon(chosen.grow(-1), kind, g.WHITE)
+		else:
+			g._unit_icon(Rect2(chosen.position + Vector2(2, 2), Vector2(8, 8)), kind, g.WHITE)
+			inscription(g, chosen.position.x + 11, chosen.position.y + 9, chosen.size.x - 13, count_text, 8, g.WHITE)
+		return
 	_draw_standard(g, chosen, side, selected)
 	var p := chosen.position + Vector2(4 if side == 0 else 7, 0)
 	var ink: Color = g.GOLD if selected else Color("ffe6aa")
@@ -2661,8 +2793,7 @@ func recruit_card(g, card: Rect2, kind: int, chosen: bool, unlocked: bool, affor
 	var compact := AT.mist(g) and not horizontal
 	var portrait := mid + (Vector2(-28, 0) if horizontal else (Vector2(0,-11) if compact else Vector2(5, -9)))
 	# One shared pixel pitch for each tray, including cavalry and engines.
-	var extent := 20.0 if horizontal else minf(28.0, (card.size.x - 4.0) * 0.5)
-	if compact: extent = minf(18.0, extent)
+	var extent := minf(Pixels.CARD_EXTENT, (card.size.x - 4.0) * 0.5)
 	g.pixels.paint(g, portrait, kind, me, extent, false, tint)
 	var mark := card.position + (Vector2(10, 13) if horizontal else Vector2(5, 6))
 	if not compact: g._unit_icon(Rect2(mark, Vector2(13, 13)), kind, g.GOLD if chosen else (g.pixels.inks[me] if unlocked else g.DIM))

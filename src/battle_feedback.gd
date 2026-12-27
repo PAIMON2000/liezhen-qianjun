@@ -13,7 +13,10 @@ const RANK := {"背冲": 6, "架枪反击": 6, "冲锋": 5, "溃退": 4, "重整
 const CHARGE := {"背冲": "背冲 ×2", "冲锋": "冲锋 ×1.5"}
 const HEAVY_CHARGE := {"背冲": "背冲 ×2.8", "冲锋": "冲锋 ×2.1"}
 const CHARGE_EASE_TICKS := 15.0
+const FRIENDLY_CAPTION_INTERVAL := 8.0
 var _seen := 0
+var _friendly_seen := {}
+var _friendly_caption_cooldown := 0.0
 var _pulses: Array = []
 var _contacts: Array = []
 var _focus := 0.0
@@ -40,6 +43,8 @@ var _poses := {}
 func reset() -> void:
 	projectiles.clear()
 	_seen = 0
+	_friendly_seen.clear()
+	_friendly_caption_cooldown = 0.0
 	_sim_id = 0
 	_peak = 0
 	_focus = 0.0
@@ -76,6 +81,7 @@ func cancel_camera(g) -> void:
 
 func age(delta: float) -> bool:
 	_cooldown = maxf(0, _cooldown - delta)
+	_friendly_caption_cooldown = maxf(0, _friendly_caption_cooldown - delta)
 	_audio.age(delta)
 	var animated: bool = projectiles.age(delta)
 	if _pulses.is_empty() and _contacts.is_empty():
@@ -160,13 +166,30 @@ func observe(g, skipping: bool = false) -> void:
 			_pulses.pop_front()
 		var tint = g.RED if kind in ["溃退", "退场"] else (g.GREEN if kind in ["重整归队", "恢复远程"] else g.GOLD)
 		_pulses.append({"unit": f.id, "age": 0.0, "point": pos, "text": label, "tint": tint})
-		if g.sound.cinematic and not g.tutorial.lesson and not g.duel and g.speed == 1 and _cooldown <= 0 and priority >= 4 and g.touches.is_empty() and g.zoom > g.FULL_VIEW:
+		if g.sound.cinematic and not g.tutorial.lesson and not g.duel and g.speed == 1 and _cooldown <= 0 and priority >= 4 and g.touches.is_empty() and g.zoom > g.camera.battle_min_zoom(g):
 			_center = pos
 			_origin_pan = g.camera_pan
 			_origin_zoom = g.zoom
 			_focus = 0.95
 			_cooldown = 6.0
 	_seen = sim.events.size()
+	for unit in sim.friendly_hit_ticks:
+		var hit_tick: int = sim.friendly_hit_ticks[unit]
+		if _friendly_seen.get(unit, -1) == hit_tick:
+			continue
+		_friendly_seen[unit] = hit_tick
+		if skipping or model.phase != "battle" or _friendly_caption_cooldown > 0.0:
+			continue
+		var f = model.fighters[unit]
+		if f.side != g._my_side() and f.company.concealed:
+			continue
+		var pos: Vector2 = g._company_pos(f)
+		if not g.field.has_point(g.project(pos)):
+			continue
+		_pulses = _pulses.filter(func(p): return p.unit != f.id)
+		_pulses.append({"unit": f.id, "age": 0.0, "point": pos,
+			"text": "别打队友", "tint": g.GOLD, "friendly_hit": true})
+		_friendly_caption_cooldown = FRIENDLY_CAPTION_INTERVAL
 	if model.phase == "result":
 		cancel_camera(g)
 
@@ -426,7 +449,7 @@ func draw(g, heads: Dictionary) -> void:
 		var fade = clampf((1.18 - pulse.age) * 3.6, 0, 1)
 		var color = Color(pulse.tint, fade)
 		# Deliberately small shared atlas feedback at event origin.
-		if pulse.age < 0.46 and not pulse.text.begins_with("背冲") and not pulse.text.begins_with("冲锋") and pulse.text != "架枪反击":
+		if not pulse.get("friendly_hit", false) and pulse.age < 0.46 and not pulse.text.begins_with("背冲") and not pulse.text.begins_with("冲锋") and pulse.text != "架枪反击":
 			OakFX.draw(g, "status_tick", at, Pixels.FIELD_EXTENT * g._unit_scale(), pulse.age / 0.46, 1, Color(1,1,1,0.75))
 	busy.append_array(g.renderer._battle_obstacles(g, true))
 	for point in g.locators.values():
@@ -442,6 +465,9 @@ func draw(g, heads: Dictionary) -> void:
 		var at: Vector2 = g.project(pulse.point if gone else g._company_pos(f))
 		if not g.field.has_point(at): continue
 		var top: float = heads.get(f.id, at.y - 6)
+		var friendly_hit: bool = pulse.get("friendly_hit", false)
+		if friendly_hit:
+			top -= pulse.age * 8.0
 		var width := label.length() * 12.0 + 4
 		var box := Rect2(at.x - width / 2, top - 19, width, 16)
 		for offset in [Vector2.ZERO, Vector2(0, -18), Vector2(0, 4), Vector2(0, 8),
@@ -450,7 +476,7 @@ func draw(g, heads: Dictionary) -> void:
 			candidate.position += offset
 			candidate.position = candidate.position.clamp(bounds.position, bounds.end - candidate.size)
 			if not g._flag_fits(candidate, busy): continue
-			g.renderer.inscription(g, candidate.position.x, candidate.end.y - 3, width, label, 12, Color.WHITE)
+			g.renderer.inscription(g, candidate.position.x, candidate.end.y - 3, width, label, 12, pulse.tint if friendly_hit else Color.WHITE)
 			busy.append(candidate)
 			break
 
@@ -459,6 +485,8 @@ const OVERHEAD_LABELS := ["背冲", "架枪反击", "冲锋", "溃退", "重整"
 func _overhead_label(pulse: Dictionary, gone: bool) -> String:
 	if pulse.is_empty() or float(pulse.get("age", 99.0)) >= 0.95:
 		return ""
+	if pulse.get("friendly_hit", false):
+		return str(pulse.text)
 	if gone and pulse.get("text", "") != "退场":
 		return ""
 	var label: String = str(pulse.get("text", "")).get_slice(" ", 0)

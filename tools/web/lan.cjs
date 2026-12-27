@@ -6,6 +6,7 @@ const os = require('node:os');
 const {randomBytes} = require('node:crypto');
 const lanTransport = require('./lan_transport.cjs');
 const attachRelay = require('./lan_relay.cjs');
+const h5Assets = require('./h5_assets.cjs');
 const root = path.join(__dirname,'../..');
 const {WebSocketServer} = require('ws');
 const qr = require('qrcode');
@@ -24,18 +25,16 @@ let url;
 const testReports = process.argv.includes('--test-reports');
 const page = Buffer.from(fs.readFileSync(path.join(dir,file.replace('.zip','.html')),'utf8')
     .replace('</head>',()=>'<script>window.LzqjLANReports='+testReports+';window.LzqjLAN='+lanTransport.toString()+'</script></head>'));
-const assets = {
-    '/index.wasm': 'application/wasm',
-    '/index.pck': 'application/octet-stream',
-};
+const assets = h5Assets(page.toString('utf8'));
 const server = http.createServer((req,res)=>{
-    if (req.method==='GET' && assets[req.url]) {
-        const name = req.url.slice(1);
-        res.writeHead(200,{'Content-Type':assets[req.url],'Cache-Control':'no-store'});
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (req.method==='GET' && Object.hasOwn(assets, pathname)) {
+        const name = pathname.slice(1);
+        res.writeHead(200,{'Content-Type':assets[pathname],'Cache-Control':'no-store'});
         fs.createReadStream(path.join(dir,name)).pipe(res);
         return;
     }
-    if (req.url!==route || req.method!=='GET') return res.writeHead(404).end();
+    if (pathname!==route || req.method!=='GET') return res.writeHead(404).end();
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
         'Referrer-Policy':'no-referrer','Content-Length':page.length});
     res.end(page);

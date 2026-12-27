@@ -50,14 +50,16 @@ func _check_recovery() -> void:
 	r.pick(1)
 	r.tech[1] = 3 # Legacy fixture: the crossbow purchase predates realm tech.
 	r.rng.seed = 12
+	var crossbow: int = r.kinds(1)[5]
+	var price := int(r.catalog.unit(crossbow).cost)
+	r.money[1] = 2 * price
 	r.march(2, 0)
 	var battle := preload("res://src/realm_battle.gd").new()
 	battle.prepare(r)
-	var crossbow: int = r.kinds(1)[5]
-	check(battle.price(0, crossbow) == 150, "realm uses the unchanged card price")
+	check(battle.price(0, crossbow) == price, "realm uses the current card price")
 	check(battle.buy(0, crossbow, battle.nearest_deployment_cell(0, crossbow, Vector2i(0, 0))) == "", "first reinforcement")
 	check(battle.buy(0, crossbow, battle.nearest_deployment_cell(0, crossbow, Vector2i(0, 8))) == "", "second reinforcement")
-	check(battle.start() and r.money[1] == 0, "spend all 300 gold at battle start")
+	check(battle.start() and r.money[1] == 0, "spend both reinforcement payments at battle start")
 	var roster: Array = r.army[2].duplicate()
 	var cells: Array = r.cells[2].duplicate()
 	r.resolve(0,false,[
@@ -128,7 +130,7 @@ func _check_campaign_rules() -> void:
 	r._victory()
 	check(r.strategy_due == 24,"second strategy at twenty-four cities")
 	r.choose_strategy(1)
-	check(r.income(0) == 633 and r.strategy_due == 0,"tax strategy and threshold pause")
+	check(r.income(0) == 897 and r.strategy_due == 0,"tax strategy and threshold pause")
 	for i in range(24,48): r.owner[i] = 0
 	r._victory()
 	check(r.strategy_due == 48 and r.milestone == 50 and r.arms_race,"third strategy and halfway victory")
@@ -153,7 +155,7 @@ func run():
 		r.pick(n)
 		var a = r.selected
 		var base = r.starter(n)
-		check(r.money[n] == 300 and r.owner.count(n) * r.TAX == 144, "standard opening budget")
+		check(r.money[n] == 300 and r.owner.count(n) * r.TAX == 204, "standard opening budget")
 		for kind in r.kinds(n):
 			if r.catalog.unit(kind).tier == 3:
 				check(r.wage(base + [kind]) < 6 * r.TAX, "six cities can support a starter army plus one elite")
@@ -166,7 +168,7 @@ func run():
 		if r.passive_faction(n) == "sultanate":
 			passive_income = clampi(5 * floori(r.money[n] / 50.0), 0, 25)
 		r.next_day()
-		check(r.money[n] == 1200 - price + 144 + passive_income - 3 * r.wage(base) and not r.spent[site], "income")
+		check(r.money[n] == 1200 - price + 204 + passive_income - 3 * r.wage(base) and not r.spent[site], "income")
 		r = Realm.new()
 		r.pick(n)
 		var b = r.paths[a].filter(func(j): return r.owner[j] == n and not r.army[j])[0]

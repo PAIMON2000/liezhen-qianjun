@@ -48,7 +48,7 @@ func run():
 			if r.forces(f) != 1 or minimum_ap <= 5 * r.DAILY_AP: failures += 1
 			for n in r.powers():
 				if r.homeland(n)==f: continue
-				if r.owner.count(n)!=5 or r.base_tax(n)!=120 or r.army[r.capitals[n]].size()!=4: failures+=1
+				if r.owner.count(n)!=5 or r.base_tax(n)!=174 or r.army[r.capitals[n]].size()!=4: failures+=1
 				var reached=[r.capitals[n]]
 				var cursor=0
 				while cursor<reached.size():

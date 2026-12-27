@@ -119,7 +119,7 @@ func draw(g) -> void:
 	var cx = g.w / 2.0
 	g.renderer.page_ground(g)
 	g.draw_rect(Rect2(0, 0, g.w, g.h), Color(3/255.0, 11/255.0, 18/255.0, 0.72))
-	AT.header(g, "选择国策 · 仅一次", "menu", "菜单")
+	AT.header(g, "选择国策 · 本局锁定", "menu", "菜单")
 	var ox: float = (g.w - 640.0) * 0.5
 	var faction_name: String = Pixels.NAMES[nation]
 	var name_w := AT.measure(g, faction_name, 13)
@@ -149,13 +149,28 @@ func draw(g) -> void:
 		prompt_size -= 1
 	AT.tc(g, target.get_center().x, target.get_center().y + prompt_size * 0.34, prompt, prompt_size, AT.primary_ink(g) if ready >= 0 else AT.MUTED)
 	var hint_w = target.position.x - x - 8
-	AT.tl(g, x, target.get_center().y + 4, "点选手牌，再确认", 11, Color("a99a83"), hint_w)
+	AT.tl(g, x, target.get_center().y + 4, "三选一，确认生效" if ready < 0 else "未确认可改选", 11, Color("a99a83"), hint_w)
 	var tip := "也可拖至确认区"
 	if ready == 0 and g.game.Economy.SITES.has(id):
 		tip = "确认后需布置 %d 处" % g.game.Economy.SITES[id][0]
+	elif ready == g.game.Economy.ECONOMY:
+		var example := _recruit_example(g, me)
+		if example != "": tip = example
 	AT.tl(g, target.end.x + 8, target.get_center().y + 4, tip, 11, AT.IVORY, hint_w)
 	if _dragging:
 		_drag_preview(g, id, down)
+
+
+func _recruit_example(g, side: int) -> String:
+	var locked := ""
+	for kind in g.game.recruits(side):
+		var before: int = g.game.price(side, kind)
+		var after: int = g.game.Economy.price(g.game, side, kind, g.game.Economy.ECONOMY)
+		if after >= before: continue
+		var example := "%s %d→%d金" % [g.game.unit(kind).name, before, after]
+		if g.game.unlocked(side, kind): return example
+		if locked.is_empty(): locked = "解锁后 " + example
+	return locked
 
 func _face(g, box: Rect2, id: String, slot: int, quick: bool, chosen: bool, raised: bool) -> void:
 	var accent = ACCENTS[slot]

@@ -3,6 +3,7 @@ extends SceneTree
 const Daily = preload("res://src/daily_challenge.gd")
 const Archive = preload("res://src/battle_archive.gd")
 const Model = preload("res://src/campaign_model.gd")
+const Terrain = preload("res://src/field_features.gd")
 const Realm = preload("res://src/realm.gd")
 const RealmBattle = preload("res://src/realm_battle.gd")
 const Clock = preload("res://src/lockstep.gd")
@@ -60,18 +61,30 @@ func _initialize() -> void:
 	quit(int(not success or failures > 0))
 
 func _write_fixtures() -> bool:
+	_check_score_formula()
 	var daily := Daily.new(daily_path)
 	var sides := {}
-	var maps := {}
+	var positions := {}
 	for i in 32:
 		daily.refresh(FIRST_DAY + i * 86400)
 		var game := daily.create_game()
 		var duplicate := daily.create_game()
 		sides[game.factions[0]] = true
-		maps[daily.map_index] = true
+		positions[game.arena_offset] = true
+		check(game.features != null and game.features.map_index == Daily.FACTION_MAP, "daily uses the standard faction battlefield")
+		check(Terrain.is_fort(daily.map_index) and not Terrain.is_fixed_arena(daily.map_index), "daily enables faction scenery and random positions")
+		check(game.arena_offset.length() >= game.ARENA_MIN_SHIFT, "daily battlefield uses a randomized position")
+		var terrain_stats: Dictionary = game.arena_terrain_stats()
+		check(terrain_stats.buildings in range(game.ARENA_MIN_BUILDINGS, game.ARENA_MAX_BUILDINGS + 1), "daily terrain has buildings in the battle area")
+		check(game.features.map_index == duplicate.features.map_index and game.arena_offset == duplicate.arena_offset and game.arena_seed == duplicate.arena_seed, "same day repeats the exact battlefield")
 		check(game.factions[0] != game.factions[1], "distinct factions")
 		check(game.cfg.rounds == 1 and game.tiers == [3, 3], "single round, all troops")
-		check(game.armies[0].size() == 3 and game.armies[1].size() > 4, "preset player and reinforced enemy rosters")
+		# A single elite can spend the entire affordable reinforcement budget.
+		var spent := 0
+		for reinforcement in game.armies[1].slice(3):
+			spent += game.price(1, reinforcement.kind)
+		var cheapest: int = game.recruits(1).map(func(k): return game.price(1, k)).min()
+		check(game.armies[0].size() == 3 and spent > 0 and spent <= Daily.EXTRA_GOLD and Daily.EXTRA_GOLD - spent < cheapest, "preset player and fully funded enemy reinforcements")
 		check(game.armies == duplicate.armies and game.factions == duplicate.factions, "identical drafts")
 		check(game.deployment_tile() == Vector2i(4, 4), "daily challenge uses merged square cells")
 		for side in 2:
@@ -92,7 +105,7 @@ func _write_fixtures() -> bool:
 		check(game.gold[0] == Daily.EXTRA_GOLD and Daily.EXTRA_GOLD == 600, "allows 600 gold reinforcements")
 		check(game.start() and duplicate.start(), "start")
 		check(game.sim.seed_value == duplicate.sim.seed_value and game.armies == duplicate.armies, "identical seed and no extra enemy recruitment")
-	check(sides.size() == 16 and maps.size() == 11, "rotation")
+	check(sides.size() == 16 and positions.size() > 1, "all sixteen factions and different battlefield positions across days")
 	daily.refresh(0)
 	check(daily.day_key == "1970-01-01", "UTC+8 morning")
 	daily.refresh(16 * 3600)
@@ -119,7 +132,7 @@ func _write_fixtures() -> bool:
 	check(game.start(), "daily start")
 	_finish(game)
 	var first_score := daily.finish(game)
-	check(first_score >= 0 and first_score <= 1450 and daily.best == first_score, "daily score bounds")
+	check(first_score >= 0 and first_score == roundi((daily.enemy_points + daily.survivor_points) * daily.result_percent / 100.0) and daily.best == first_score, "daily score bounds")
 	check(daily.finish(game) == first_score and daily.attempts == 1, "duplicate settlement")
 	var scores := Daily.new(daily_path)
 	scores.refresh(FIRST_DAY)
@@ -163,6 +176,10 @@ func _read_fixtures() -> bool:
 		if i == 3:
 			var scorer := Daily.new("")
 			scorer.refresh(FIRST_DAY)
+			var original := scorer.create_game()
+			var saved: Dictionary = loaded._records[i]
+			check(int(saved.map) == Daily.FACTION_MAP and int(saved.arena_seed) == original.arena_seed and replay.arena_seed == original.arena_seed, "daily archive records the original map and arena seed")
+			check(replay.features != null and replay.features.map_index == Daily.FACTION_MAP and replay.arena_offset == original.arena_offset, "daily replay retains its original battlefield and position")
 			check(scorer.finish(replay) == daily.best, "same best score after replay")
 		check(loaded.verify(replay), "round %d — %s" % [i, loaded.error])
 		check(loaded.save_round(replay, "回放") == -1, "playback never enters archive")
@@ -408,6 +425,15 @@ func _legacy_fixed_orders() -> void:
 	check(shared != null and imported.verify(shared), "legacy share code replays identically")
 
 func _share(archive: Archive) -> void:
+	# Randomly shifted fields can produce a non-integer Vector2 coordinate whose
+	# last decimal digit changes when Godot parses the full-precision JSON.
+	var fractional_row: Dictionary = archive._records[2].duplicate(true)
+	var point := Vector2(1213.3951416015625, 369.35711669921875)
+	fractional_row.orders[0][3] = point.x
+	fractional_row.orders[0][4] = point.y
+	var fractional_payload := archive._payload(fractional_row)
+	var decoded := archive._unpack(archive._pack(fractional_payload))
+	check(not decoded.is_empty() and archive._payload(decoded) == fractional_payload, "fractional battlefield coordinates retain replay identity after sharing")
 	var guest := Archive.new("")
 	var codes := []
 	for i in archive.size():
@@ -465,3 +491,31 @@ func _damage_control(archive: Archive) -> void:
 	check(loaded.size() == 1 and loaded.replay(0) != null, "skip only damaged records")
 	loaded._records[0].rules = 0
 	check(loaded.replay(0) == null and not loaded.error.is_empty(), "reject incompatible unit rules")
+
+func _check_score_formula() -> void:
+	var scorer := Daily.new("")
+	scorer.refresh(FIRST_DAY)
+	for outcome in [0, -1, 1]:
+		var game := scorer.create_game()
+		check(game.start(), "score fixture starts")
+		var enemy_total := 0
+		var enemy_lost := 0.0
+		var survivors := 0.0
+		for f in game.fighters:
+			var cost: int = game.unit(f.kind).cost
+			f.company.alive = f.company.total / 2
+			var fraction: float = float(f.company.alive) / f.company.total
+			if f.side == 1:
+				enemy_total += cost
+				enemy_lost += cost * (1.0 - fraction)
+			else:
+				survivors += cost * fraction
+		game.outcome = outcome
+		game.phase = "result"
+		var result := scorer.finish(game)
+		var expected_enemy := enemy_total if outcome == 0 else roundi(enemy_lost)
+		var expected_percent := 110 if outcome == 0 else (100 if outcome == -1 else 90)
+		check(scorer.enemy_points == expected_enemy, "enemy score including full victory credit")
+		check(scorer.survivor_points == roundi(survivors), "surviving troop value")
+		check(scorer.result_percent == expected_percent, "outcome multiplier")
+		check(result == roundi((expected_enemy + roundi(survivors)) * expected_percent / 100.0), "weighted daily score")

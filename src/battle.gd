@@ -81,6 +81,8 @@ class Company:
 	var orders:Array[Order] = []
 	# A completed attack waypoint becomes a persistent focus until retasked.
 	var focus := -1
+	# A scattered company has no useful formation center to chase.
+	var pursuit_man := -1
 	var reached_enemy := -1
 	var extent:float
 	var slot_center := Vector2.ZERO
@@ -297,11 +299,43 @@ func _init(r,plan:Dictionary):
 func record_event(k:int,what:String):
 	events.push_front([tick,k,what])
 
+func _update_pursuit(c: Company) -> void:
+	if not campaign or c.target < 0 or (not c.orders.is_empty() and c.orders[0].target != c.target):
+		c.pursuit_man = -1
+		return
+	var enemy := army[c.target]
+	if enemy.routed < 0 or enemy.concealed or enemy.alive <= 0:
+		c.pursuit_man = -1
+		return
+	if c.pursuit_man >= 0:
+		var locked := men[c.pursuit_man]
+		if locked.unit == c.target and locked.hp > 0:
+			return
+	c.pursuit_man = -1
+	var best := INF
+	for m in enemy.men:
+		if m.hp <= 0: continue
+		var distance := c.center.distance_squared_to(m.pos)
+		if distance < best:
+			best = distance
+			c.pursuit_man = m.id
+
+func movement_goal(c: Company) -> Vector2:
+	if c.pursuit_man >= 0 and (c.orders.is_empty() or c.orders[0].target == c.target):
+		var locked := men[c.pursuit_man]
+		if locked.hp > 0 and locked.unit == c.target and army[locked.unit].routed >= 0:
+			return locked.pos
+	if not c.orders.is_empty(): return c.orders[0].destination(army)
+	if c.target >= 0: return army[c.target].center
+	return c.search_goal
+
 func _orders():
 	# 接战前以阵心与朝向维持队列。原目标溃退后重新寻找最近的阵线。
 	for k in team_count:
 		var c = army[k]
-		if c.routed>=0: continue
+		if c.routed>=0:
+			c.pursuit_man = -1
+			continue
 		var start = split if k<split else 0
 		var end = team_count if k<split else split
 		for j in range(start,end):
@@ -334,6 +368,7 @@ func _orders():
 		elif not c.orders.is_empty() and c.orders[0].target >= 0 and army[c.orders[0].target].alive > 0: target = c.orders[0].target
 		elif watch >= 0 and c.orders.is_empty(): target = watch
 		c.target=target
+		_update_pursuit(c)
 		c.searching=false
 		if target<0:
 			c.engaged=false
@@ -359,13 +394,17 @@ func _orders():
 							c.advance_dir = sdir
 							c.axis = c.axis.rotated(clampf(c.axis.angle_to(sdir),-0.06,0.06)).normalized()
 				continue
-		var goal = c.orders[0].destination(army) if not c.orders.is_empty() else army[target].center
+		var goal = movement_goal(c)
 		if features: goal = features.bend(c.center,goal,clampf(c.extent+14,18,90))
 		var dir = c.center.direction_to(goal)
+		# Stop within contact distance instead of orbiting a caught runner.
+		if c.pursuit_man >= 0 and c.center.distance_to(goal) <= diameter:
+			dir = Vector2.ZERO
 		c.advance_dir = dir
-		c.axis=c.axis.rotated(clampf(c.axis.angle_to(dir),-0.06,0.06)).normalized()
+		if dir != Vector2.ZERO:
+			c.axis=c.axis.rotated(clampf(c.axis.angle_to(dir),-0.06,0.06)).normalized()
 		c.braced = watch >= 0 and c.orders.is_empty() and c.focus < 0 and c.axis.dot(dir) >= 0.94
-		c.engaged=target>=0 and c.center.distance_to(army[target].center)<125+c.reach
+		c.engaged=target>=0 and c.center.distance_to(movement_goal(c) if c.pursuit_man >= 0 else army[target].center)<125+c.reach
 		if campaign and c.charge_through_ticks > 0 and c.charge_through_dir.length_squared() > 0.0001:
 			c.axis = c.charge_through_dir
 			c.advance_dir = c.charge_through_dir
@@ -560,7 +599,10 @@ func _move():
 				dest = station
 			else:
 				var slot_spring := 0.08 + 0.62 * clampf(c.organization / 100.0, 0.0, 1.0)
-				dest = m.pos + c.advance_dir*travel + (station - m.pos).limit_length(travel*slot_spring)
+				var advance_distance := travel
+				if c.pursuit_man >= 0:
+					advance_distance = minf(travel, maxf(0.0, c.center.distance_to(movement_goal(c)) - diameter))
+				dest = m.pos + c.advance_dir*advance_distance + (station - m.pos).limit_length(travel*slot_spring)
 		else:
 			dest = c.center+c.axis*m.slot.x-c.axis.orthogonal()*m.slot.y+c.axis*5
 		var closest := -1
@@ -665,12 +707,15 @@ func _move():
 		m.moving=advance
 		if advance:
 			if features and (c.target >= 0 or c.searching):
-				var goal = c.orders[0].destination(army) if not c.orders.is_empty() else (c.search_goal if c.searching and c.target < 0 else army[c.target].center)
+				var goal = movement_goal(c)
 				dest = features.steer(m.pos,dest,goal)
-			m.face=m.pos.direction_to(dest)
-			var step_size=c.speed/hz
-			m.pushed=m.face*minf(step_size,m.pos.distance_to(dest))
-			if not campaign: m.walking+=step_size*0.16
+			if c.pursuit_man >= 0 and m.pos.is_equal_approx(dest):
+				m.moving = false
+			else:
+				m.face=m.pos.direction_to(dest)
+				var step_size=c.speed/hz
+				m.pushed=m.face*minf(step_size,m.pos.distance_to(dest))
+				if not campaign: m.walking+=step_size*0.16
 		if c.braced: m.face = c.axis
 		elif c.shield > 0:
 			var turn = clampf(m.facing_at_start.angle_to(m.face),-0.12,0.12)
@@ -773,6 +818,7 @@ func _break_ranks(k:int,c:Company):
 	c.routed = tick
 	c.orders.clear()
 	c.focus = -1
+	c.pursuit_man = -1
 	c.reached_enemy = -1
 	c.braced = false
 	c.charging = false

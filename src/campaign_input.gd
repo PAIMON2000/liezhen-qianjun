@@ -4,23 +4,50 @@ extends RefCounted
 # Store the tail itself so an expired or replaced route cannot redirect a tap.
 var _pursuit_tail = null
 var _pursuit_target := -1
+var _drag_tail = null
 
 func picking_pursuit(g) -> bool:
 	if _pursuit_tail == null: return false
 	var f: Dictionary = g.game.fighter(g.selected_id)
 	if can_guard(g,f): return f.company == _pursuit_tail
-	return can_extend_route(g,f) and f.company.orders.back() == _pursuit_tail
+	return can_pursue_route(g,f) and f.company.orders.back() == _pursuit_tail
 
 func can_guard(g, f: Dictionary) -> bool:
 	if g.game.phase != "battle" or g.flow.replaying or g.tutorial.lesson or f.is_empty(): return false
 	return f.side == g._my_side() and f.company.can_brace and f.company.routed < 0 and f.get("special", "") != "mirage"
 
-# Only the explicit continuation handle appends. Dragging a flag always redirects.
+# A ground route can be extended by any controllable company.
 func can_extend_route(g, f: Dictionary) -> bool:
 	if g.game.phase != "battle" or g.flow.replaying or g.tutorial.lesson or f.is_empty(): return false
-	if f.side != g._my_side() or f.company.kind != "rider" or f.company.routed >= 0: return false
+	if f.side != g._my_side() or f.company.routed >= 0 or f.company.alive <= 0 or f.get("special", "") == "mirage": return false
 	var orders: Array = f.company.orders
-	return not orders.is_empty() and orders.back().target < 0
+	if orders.is_empty() or orders.back().target >= 0: return false
+	if g.game.sim.policy and g.game.sim.policy.locked_structure(f.unit) >= 0: return false
+	return g.game.wildlife.locked_target(g.game, f.id).is_empty()
+
+func can_pursue_route(g, f: Dictionary) -> bool:
+	return can_extend_route(g, f) and f.company.kind == "rider"
+
+func route_tail_at(g, f: Dictionary, local: Vector2) -> bool:
+	if not can_extend_route(g, f) or not can_drop_unit(g, local): return false
+	var tail: Vector2 = g.project(f.company.orders.back().point)
+	if not g.renderer.unit_view(g).has_point(tail): return false
+	# Keep the original flag hit area; the larger touch margin yields to
+	# existing unit targets so a nearby formation can still be commanded.
+	var core := Rect2(tail - Vector2(22, 26), Vector2(44, 44))
+	if core.has_point(local): return true
+	if not core.grow(10).has_point(local): return false
+	return unit_at(g, local, g._my_side()) < 0 and unit_at(g, local, 1 - g._my_side()) < 0
+
+func appending_route(g) -> bool:
+	return g.pressed_key in ["route_append", "route_tail"]
+
+func tail_drag_valid(g, f: Dictionary) -> bool:
+	return can_extend_route(g, f) and f.company.orders.back() == _drag_tail
+
+func drag_target(g, local: Vector2) -> int:
+	# The endpoint is a movement tool, even if a unit crosses the destination.
+	return -1 if g.pressed_key == "route_tail" else attack_at(g, local)
 
 func drag_rot(g) -> int:
 	if g.moving_id >= 0:
@@ -35,7 +62,9 @@ func drag_density(g) -> int:
 	return g.placement_density
 
 func drop_cell(g, local: Vector2) -> Vector2i:
-	if button_at(g, local) != "" or g.renderer.disabled_tool_at(local) or g.renderer.panel_at(local): return g.NO_CELL
+	# During a deployment drag the battlefield owns the drop, even if a HUD
+	# control is drawn over it. Ordinary taps still respect the UI hit areas.
+	if not g._dragging_card() and (button_at(g, local) != "" or g.renderer.disabled_tool_at(local) or g.renderer.panel_at(local)): return g.NO_CELL
 	var me: int = g._my_side()
 	var point = g.unproject(local)
 	if not g.field.has_point(local) or not g.game.zone(me).has_point(point): return g.NO_CELL
@@ -237,8 +266,8 @@ func issue(g, local: Vector2, enemy_id: int, pursuit := false):
 		if target.is_empty() or target.company.kind != "rider" or target.company.routed >= 0:
 			g._deny("请选择未溃退的近战骑队 · 未耗体力")
 			return
-	var append: bool = not guard and (pursuit or g.pressed_key == "route_append")
-	if append and not can_extend_route(g, f):
+	var append: bool = not guard and (pursuit or appending_route(g))
+	if append and not (tail_drag_valid(g, f) if g.pressed_key == "route_tail" else can_pursue_route(g, f)):
 		g._deny("原路线已结束 · 未耗体力")
 		return
 	if f.get("special", "") == "mirage":
@@ -313,11 +342,13 @@ func _book_swipe(g, local: Vector2) -> bool:
 
 func can_drop_unit(g, local: Vector2) -> bool:
 	if g.game.phase != "battle" or not g.renderer.unit_view(g).has_point(local): return false
+	if g.renderer.panel_at(local): return false
 	var key = button_at(g, local)
 	# A quick drag may end before the hidden ribbon has redrawn.
-	return key == "" or (g.renderer.dragging_order(g) and key in ["book", "policies", "toggle_flags", "mini_map", "tools_fold", "tools_unfold"])
+	return key == "" or (g.renderer.dragging_order(g) and key in ["book", "policies", "battle_stats", "toggle_flags", "mini_map", "toggle_marks", "tools_fold", "tools_unfold"])
 
 func cancel(g):
+	_drag_tail = null
 	_pursuit_tail = null
 	_pursuit_target = -1
 	g.renderer.ribbon.reset()
@@ -331,12 +362,19 @@ func cancel(g):
 	g.moved = false
 	g.queue_redraw()
 
+func deploy_drag_held(g) -> bool:
+	return g.game.phase == "deploy" and not g.touches.is_empty() and g.gesture in ["card", "reposition"]
+
 func press(g, id: int, local: Vector2, right = false):
+	# The first pointer owns a recruitment or reposition gesture until release.
+	# Do not let a second finger or mouse button turn it into a pinch or tap.
+	if deploy_drag_held(g): return
 	g.renderer.card_hint_left = 0.0
 	g.renderer.ribbon.reset()
 	g.effects.cancel_camera(g)
 	g.touches[id] = local
 	if g.touches.size() > 1:
+		_drag_tail = null
 		_pursuit_tail = null
 		g.policies.cancel()
 		g.gesture = "blocked"
@@ -388,7 +426,7 @@ func press(g, id: int, local: Vector2, right = false):
 	elif g.pressed_key == "route_append" and can_guard(g, g.game.fighter(g.selected_id)):
 		g.pressed_unit = g.selected_id
 		g.gesture = "blocked" if picking_pursuit(g) else "guard_pick"
-	elif g.pressed_key == "route_append" and can_extend_route(g, g.game.fighter(g.selected_id)):
+	elif g.pressed_key == "route_append" and can_pursue_route(g, g.game.fighter(g.selected_id)):
 		g.pressed_unit = g.selected_id
 		# Sliding off the cancel button must never send a paid order.
 		g.gesture = "blocked" if picking_pursuit(g) else "unit"
@@ -415,6 +453,11 @@ func press(g, id: int, local: Vector2, right = false):
 		g.gesture = "locator"
 	elif g.duel and (g.duel.failed != "" or (g.game.phase == "deploy" and g.duel.locked)):
 		g.gesture = "spectate" if g.duel.failed == "" and g.field.has_point(local) and g.dialog == "" else "blocked"
+	elif g.pressed_key == "" and route_tail_at(g, g.game.fighter(g.selected_id), local):
+		g.pressed_unit = g.selected_id
+		g.pressed_key = "route_tail"
+		_drag_tail = g.game.fighter(g.selected_id).company.orders.back()
+		g.gesture = "unit"
 	elif g.dialog == "" and (g.field.has_point(local) or can_drop_unit(g, local) or (g.game.phase == "deploy" and g.deploy_tags.values().any(func(entry): return Rect2(entry[1]).has_point(local)))):
 		if g.game.phase == "deploy":
 			g.pressed_unit = deploy_pick(g,local,g._my_side())
@@ -492,7 +535,7 @@ func motion(g, id: int, local: Vector2):
 		else:
 			g.moving_id = g.pressed_unit
 			g.selected_kind = company.kind
-			g.grab_delta = g.game.center(me,company.kind,company.cell)-g.unproject(g.origin)
+			g.grab_delta = g.game.center(me, company.kind, company.cell, drag_rot(g), drag_density(g)) - g.unproject(g.origin)
 	g.moved = true
 	g.drag_point = local
 	match g.gesture:
@@ -553,11 +596,13 @@ func release(g, id: int, local: Vector2, canceled = false):
 			if g.game.fighter(g.pressed_unit).company.routed >= 0:
 				g.selected_id = -1
 			elif g.moved:
-				if can_drop_unit(g, local): issue(g, local, attack_at(g, local))
+				if can_drop_unit(g, local): issue(g, local, drag_target(g, local))
 				else: g._deny("指令取消 · 未耗体力")
+			elif g.pressed_key == "route_tail":
+				pass # A tap on the endpoint keeps the route selected.
 			elif g.pressed_key == "route_append":
 				var rider: Dictionary = g.game.fighter(g.selected_id)
-				if not can_extend_route(g,rider):
+				if not can_pursue_route(g,rider):
 					g._deny("原路线已结束 · 未耗体力")
 				elif g.game.cp[g._my_side()] <= 0:
 					g._deny("追击还需 1 点体力 · 原路线不变")
@@ -615,6 +660,11 @@ func show_card_hint(g, local: Vector2) -> void:
 
 func handle(g, event):
 	if g.connecting or g.in_result_hold(): return
+	if deploy_drag_held(g):
+		if event is InputEventKey: return
+		# Left and right mouse buttons share pointer ID -1. Only the left
+		# release may finish a deployment drag; wheel zoom must wait as well.
+		if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT: return
 	if g.duel and g.online_panel.blocks(g):
 		if event is InputEventKey:
 			if event.pressed and event.keycode == KEY_ESCAPE and g.online_panel.opened: g._command("report_back")
@@ -645,8 +695,9 @@ func handle(g, event):
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP: g._zoom(1.15,local)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN: g._zoom(1/1.15,local)
 	elif event is InputEventMouseMotion:
-		g.renderer.ribbon.hover(g, g.to_local(event.position))
-		g.room.hover(g, g.to_local(event.position))
+		if not deploy_drag_held(g):
+			g.renderer.ribbon.hover(g, g.to_local(event.position))
+			g.room.hover(g, g.to_local(event.position))
 		g._motion(-1, g.to_local(event.position))
 	elif event is InputEventKey and event.pressed and not event.echo and g.touches.is_empty():
 		if event.keycode == KEY_ESCAPE and picking_pursuit(g):
@@ -659,7 +710,8 @@ func handle(g, event):
 				elif g.tutorial.lesson.stage == "ready": g._command("lesson_start")
 				elif g.tutorial.lesson.stage == "review": g._command("lesson_next")
 				elif g.tutorial.lesson.stage == "upgrade": g._command("upgrade")
-				elif g.tutorial.lesson.stage in ["won", "lost"]: g._command("lesson_exit")
+				elif g.tutorial.lesson.stage == "won": g._command("lesson_quick")
+				elif g.tutorial.lesson.stage == "lost": g._command("lesson_exit")
 			return
 		if g.settings_open:
 			if event.keycode == KEY_ESCAPE: g._command("settings_close")
@@ -700,8 +752,8 @@ func handle(g, event):
 		if g.dialog == "ranks":
 			if event.keycode == KEY_ESCAPE: g._command("rank_back")
 			return
-		if g.dialog == "battle_stats":
-			if event.keycode == KEY_ESCAPE: g._command("battle_stats_close")
+		if g.dialog == "" and g.battle_stats_open and event.keycode == KEY_ESCAPE:
+			g._command("battle_stats_close")
 			return
 		if g.flow.replaying and event.keycode == KEY_ESCAPE:
 			g._command("replay_exit")

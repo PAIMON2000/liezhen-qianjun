@@ -1,10 +1,14 @@
 extends RefCounted
 
 const OakFX = preload("res://src/oak_fx.gd")
+const DamageRing = preload("res://src/damage_ring.gd")
 
 const LIFE := {"cannon":0.74, "musket":0.38, "burst":0.89, "stone":0.84,
 	"rocket":0.46, "pierce":0.29, "spark":0.16, "dust":0.19}
+const DAMAGE_RANGE_LIFE := 1.15
+const DAMAGE_RANGE_FADE := 0.35
 var active: Array[Dictionary] = []
+var damage_ranges: Array[Dictionary] = []
 var residue = preload("res://src/battle_residue.gd").new()
 var shake := 0.0
 var cooldown := 0.0
@@ -12,6 +16,7 @@ var cooldown := 0.0
 func clear() -> void:
 	residue.clear()
 	active.clear()
+	damage_ranges.clear()
 	shake = 0
 	cooldown = 0
 
@@ -19,16 +24,20 @@ func age(delta: float) -> bool:
 	cooldown = maxf(0, cooldown - delta)
 	var shaking := shake > 0.0
 	shake = maxf(0, shake - delta)
-	if active.is_empty(): return shaking or shake > 0.0
+	var animating := not active.is_empty() or not damage_ranges.is_empty()
 	for i in range(active.size()-1, -1, -1):
 		var fx := active[i]
 		fx.age += delta
 		if fx.age >= LIFE[fx.kind]: active.remove_at(i)
-	return true
+	for i in range(damage_ranges.size() - 1, -1, -1):
+		damage_ranges[i].age += delta
+		if damage_ranges[i].age >= DAMAGE_RANGE_LIFE: damage_ranges.remove_at(i)
+	return animating or shaking or shake > 0.0
 
 func consume(g, sim, skipping: bool, keep_residue := false) -> void:
 	if skipping:
 		active.clear()
+		damage_ranges.clear()
 		shake = 0
 		cooldown = 0
 	residue.observe(g, sim, skipping and not keep_residue)
@@ -37,6 +46,9 @@ func consume(g, sim, skipping: bool, keep_residue := false) -> void:
 		if skipping or sim.tick - fx.tick > 4: continue
 		var at: Vector2 = g.project(fx.pos)
 		if not g.field.grow(28).has_point(at): continue
+		if fx.radius > 0.0:
+			if damage_ranges.size() >= 96: damage_ranges.pop_front()
+			damage_ranges.append({"pos": fx.pos, "radius": fx.radius, "age": 0.0})
 		var big: bool = fx.kind in ["burst", "stone", "cannon"]
 		if not big:
 			if active.size() >= 72 or light >= 32: continue
@@ -59,10 +71,21 @@ func offset(g) -> Vector2:
 
 func draw(g) -> void:
 	for fx in active:
+		if fx.age >= LIFE[fx.kind]: continue
 		var point: Vector2 = g.project(fx.pos)
 		if not g.field.grow(40).has_point(point): continue
 		var t: float = fx.age / LIFE[fx.kind]
 		OakFX.impact(g,fx,point,t)
+
+# Damage marks follow the confirmed impact, independent of effect duration.
+func draw_damage_ranges(g) -> void:
+	if not g.damage_marks_visible: return
+	for mark in damage_ranges:
+		var point: Vector2 = g.project(mark.pos)
+		var radius: float = mark.radius * g._battle_scale()
+		if not g.field.grow(radius).has_point(point): continue
+		var alpha := clampf((DAMAGE_RANGE_LIFE - mark.age) / DAMAGE_RANGE_FADE, 0.0, 1.0)
+		DamageRing.draw(g, point, radius, alpha)
 
 # National-policy callers reuse the same impact and flight artwork.
 static func blast(g, p: Vector2, fx: Dictionary, size: float, t: float) -> void:

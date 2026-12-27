@@ -26,7 +26,7 @@ function loadBridge(initial = new Map()) {
 test("browser progress, notices and consent never implicitly import old keys", () => {
     const old = new Map([
         ["lzqj.career.v1.offline", "old-career"], ["lzqj.career.v1.realm-1", "old-campaign"],
-        ["lzqj.privacy.v4", "1"], ["lzqj.worldNotice.v1", "1"], ["lzqj.public.privacy.v6", "1"]
+        ["lzqj.privacy.v4", "1"], ["lzqj.worldNotice.v1", "1"], ["lzqj.public.privacy.v6", "1"], ["lzqj.public.privacy.v7", "1"], ["lzqj.public.privacy.v8", "1"]
     ]);
     const {store, notice, localStorage} = loadBridge(old);
     assert.equal(notice.privacySeen(), false);
@@ -38,7 +38,7 @@ test("browser progress, notices and consent never implicitly import old keys", (
     notice.confirm();
     assert.equal(notice.privacySeen(), true);
     assert.equal(notice.seen(), true);
-    assert.equal(localStorage.getItem("lzqj.public.privacy.v7"), "1");
+    assert.equal(localStorage.getItem("lzqj.public.privacy.v9"), "1");
     assert.equal(store.save("realm-1", "new"), true);
     assert.equal(store.load("realm-1"), "new");
     for (const [key, value] of old) assert.equal(localStorage.getItem(key), value);

@@ -36,6 +36,88 @@ func leave(c, count:int):
 	for i in range(count,c.men.size()): c.men[i].hp = 0
 	c.alive = count
 
+func check_scattered_pursuit() -> void:
+	for mode in ["protected focus", "protected order", "vulnerable focus", "vulnerable order", "vulnerable auto"]:
+		var g = pair(4, false, true)
+		var s = g.sim
+		if s.army.size() != 3:
+			check(false, "pursuit fixture needs standing enemy reserve")
+			return
+		s.features = null
+		s.tick = 160
+		var c = s.army[0]
+		var enemy = s.army[1]
+		var reserve = s.army[2]
+		var center := Vector2(450, 300)
+		for k in 3:
+			var team = s.army[k]
+			leave(team, 2 if k == 1 else 1)
+			team.never_rout = true
+			team.center = center if k < 2 else center + Vector2(200, 0)
+			team.slot_center = Vector2.ZERO
+			for i in team.alive:
+				var m = team.men[i]
+				m.hp = 10000
+				m.pos = team.center + (Vector2(0, 85 if i == 0 else -85) if k == 1 else Vector2.ZERO)
+				m.last_pos = m.pos
+				m.move_from = m.pos
+				m.slot = Vector2.ZERO
+		c.speed = 44.0
+		enemy.speed = 24.0
+		reserve.speed = 0.0
+		enemy.extent = 85.0
+		var protected: bool = mode.begins_with("protected")
+		enemy.routed = s.tick if protected else s.tick - roundi(s.protect_seconds(enemy) * s.hz)
+		enemy.first_rout = enemy.routed
+		if mode.ends_with("focus"): c.focus = 1
+		elif mode.ends_with("order"): c.orders.append(Model.Battle.Order.new(enemy.center, 1))
+		c.men[0].pos += Vector2(0.4, 0)
+		c.center = c.men[0].pos
+		var start_gap: float = c.center.distance_to(enemy.men[0].pos)
+		var previous_dir := Vector2.ZERO
+		var reversals := 0
+		var locked := -1
+		var stable := true
+		for i in 24:
+			s.step()
+			if i == 0: locked = c.pursuit_man
+			stable = stable and c.pursuit_man == locked
+			if previous_dir.dot(c.advance_dir) < -0.5: reversals += 1
+			previous_dir = c.advance_dir
+		var gap: float = c.center.distance_to(enemy.men[0].pos)
+		print("pursuit ", mode, ": reversals=", reversals, " gap=", snappedf(start_gap, 0.1), " -> ", snappedf(gap, 0.1))
+		check(locked == enemy.men[0].id and stable and reversals == 0 and gap < start_gap - 15.0, "scattered pursuit closes on a stable runner: " + mode)
+		if protected:
+			# Once caught, a protected runner must not cause the pursuer to walk
+			# through its position and turn back every simulation step.
+			enemy.speed = 0.0
+			enemy.men[0].pos = c.center + Vector2(0, 2)
+			var caught_position: Vector2 = c.center
+			var caught_face: Vector2 = c.men[0].face
+			for i in 12: s.step()
+			check(c.center.distance_to(caught_position) < 0.01 and c.men[0].face.is_equal_approx(caught_face) and enemy.men[0].hp == 10000, "caught protected runner causes no oscillation or damage: " + mode)
+			enemy.men[0].pos = c.center + Vector2(0, 50)
+		# The other runner becoming closer must not change the chosen runner.
+		enemy.men[1].pos = c.center + Vector2(0, 2)
+		s._orders()
+		check(c.pursuit_man == locked, "nearer runner does not steal the pursuit: " + mode)
+		# The lock follows a living target and is released on death and rally.
+		enemy.men[0].hp = 0
+		enemy.alive = 1
+		s._orders()
+		check(c.pursuit_man == enemy.men[1].id, "dead runner is replaced: " + mode)
+		enemy.routed = -1
+		s._orders()
+		check(c.pursuit_man == -1, "rallied company restores ordinary targeting: " + mode)
+		# Ground orders continue to use their own destinations even near routers.
+		enemy.routed = s.tick
+		c.focus = -1
+		c.orders.clear()
+		var waypoint: Vector2 = c.center + Vector2(100, 0)
+		c.orders.append(Model.Battle.Order.new(waypoint))
+		s._orders()
+		check(c.pursuit_man == -1 and s.movement_goal(c) == waypoint, "ground order overrides scattered pursuit: " + mode)
+
 func check_standoffs() -> void:
 	var g = pair(4)
 	var s = g.sim
@@ -66,6 +148,7 @@ func check_standoffs() -> void:
 	check(warned and g.phase == "result" and s.result == s.STALEMATE and g.remaining() == [1, 1], "warn before resolving a true deadlock")
 
 func _init():
+	check_scattered_pursuit()
 	check_standoffs()
 	var g = pair(4,true)
 	var s = g.sim

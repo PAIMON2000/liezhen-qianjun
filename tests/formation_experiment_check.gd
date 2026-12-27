@@ -173,7 +173,40 @@ func wire_density() -> void:
 		var c = peer.battle.sim.army[side]
 		check(c.max_hp == peer.battle.unit(0).hp * 0.8 and c.men[0].hp == c.max_hp, "synchronized sparse health side %d" % side)
 
+func faction_formations() -> void:
+	var game = Model.new(42, true)
+	var styles := {}
+	var checked := 0
+	for nation in game.cfg.factions.size():
+		game.factions = [nation, nation]
+		for kind in game.recruits(0):
+			var unit: Dictionary = game.unit(kind)
+			var style: String = unit.get("formation", "ranks")
+			styles[style] = true
+			for density in 2:
+				for side in 2:
+					var base: PackedVector2Array = game.formation_offsets(kind, 0, density, side)
+					var turned: PackedVector2Array = game.formation_offsets(kind, 1, density, side)
+					var span: Vector2 = Vector2(game.deployment_tiles(kind, 0, density)) * Vector2(game.deployment_tile()) * game.PITCH
+					var area := Rect2(-span * 0.5, span).grow(-game.BattleRules.RADIUS)
+					var total := Vector2.ZERO
+					var valid := base.size() == int(unit.count) and turned.size() == base.size()
+					for i in base.size():
+						total += base[i]
+						valid = valid and area.has_point(base[i]) and turned[i].is_equal_approx(Vector2(-base[i].y, base[i].x))
+						for j in i:
+							valid = valid and base[i].distance_to(base[j]) >= game.BattleRules.RADIUS * 2.0
+					if not valid or total.length() > 0.001 or base != game.formation_offsets(kind, 0, density, side):
+						check(false, "invalid slots %s side %d density %d" % [unit.id, side, density])
+					checked += 1
+	check(checked == 512 and styles.size() == 9, "all 128 rosters fit in both densities and orientations on both sides")
+	var knights: PackedVector2Array = game.formation_offsets(31)
+	check(knights.size() == 4 and knights[0].x > knights[1].x and knights[1].x == knights[2].x and knights[3].x < knights[2].x, "four horse diamond")
+	var elephants: PackedVector2Array = game.formation_offsets(87)
+	check(elephants.size() == 3 and elephants[0].x == elephants[1].x and elephants[1].x == elephants[2].x, "three elephant front")
+
 func _init() -> void:
+	faction_formations()
 	speed_roles()
 	density_model()
 	var dense_hits := splash_fixture(0)

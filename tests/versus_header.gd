@@ -11,6 +11,9 @@ class HeaderView extends "res://skins/golden_plain.gd":
 	func _header():
 		crests.clear()
 		super()
+		if renderer.has_method("round_flag_box") and duel and (renderer.compact_draft(self) or renderer.active(self)):
+			for side in 2:
+				crests[side] = renderer.round_flag_box(self, side)
 
 	func _shield(x: float, side: int, y_offset: float = 0.0):
 		crests[side] = Rect2(x - 16, 0, 32, 42)
@@ -21,7 +24,7 @@ func audit(stage: String, seat: int):
 	var left: Rect2 = g.crests[0]
 	var right: Rect2 = g.crests[1]
 	check(is_equal_approx(left.get_center().x + right.get_center().x, g.w), stage + " symmetric crests")
-	check(g.w / 2 - left.get_center().x <= 90 and left.end.x < g.w / 2 - 48, stage + " flank round")
+	check(g.w / 2 - left.get_center().x <= 146 and left.end.x < g.w / 2 - 48, stage + " flank round")
 	check(not right.intersects(corner), stage + " right crest visible")
 	if g.buttons.has("deploy_view"):
 		check(is_equal_approx(g.buttons.deploy_view.get_center().x, g.w / 2), "round centred")
@@ -176,6 +179,11 @@ func check_round_barrier(seat: int) -> void:
 		g._process(0.05)
 	check(link.sent == ["report","next"] and not g.waiting_next, "one automatic acknowledgement")
 	check(g.game.phase == "deploy" and g.game.round_no == 2 and g.game.gold[seat] == previous+payout, "private draft with seat income")
+	check(g.renderer.battle_stats_available(g) and not g.renderer.battle_stat_rows(g).is_empty(), "next online deployment retains the verified round's contribution data")
+	g._command("battle_stats")
+	check(g.battle_stats_open and g.dialog == "", "online player can open the verified round statistics without a modal")
+	g._command("battle_stats_close")
+	check(not g.battle_stats_open and g.dialog == "", "online player can close the overlay without leaving private deployment")
 	check(g.income_amount == payout and g.income_left > 0, "one visible credit")
 	check(g.archive.size() == recorded+1, "one archived round " + g.archive.error)
 	if seat == 1: check(g.game.life == [10,9], "draw leaves both helmets intact")

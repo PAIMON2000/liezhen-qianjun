@@ -22,7 +22,8 @@ test('完整清单覆盖无头与图形测试', () => {
 
 test('所有独立 Godot 测试都纳入清单，只排除显式辅助工具', () => {
     // The autumn preview writes art review PNGs and timing samples. Run it separately.
-    const auxiliary = new Set(['silent_stream.gd', 'balance_worker.gd', 'campaign_balance.gd', 'measure.gd', 'region_art.gd', 'autumn_environment.gd']);
+    const auxiliary = new Set(['silent_stream.gd', 'balance_worker.gd', 'campaign_balance.gd', 'measure.gd', 'region_art.gd', 'autumn_environment.gd', 'economy_playthrough_check.gd']);
+    // Full economy simulations can be long; run the explicit probe separately.
     const listed = new Set(fullJobs('full').map((job) => job.script.split('/').pop()));
     const attacks = readFileSync(new URL('attack_check.gd', import.meta.url), 'utf8');
     for (const file of ['unit_behavior_cases.gd', 'unit_skill_cases.gd', 'unit_variant_cases.gd']) {
@@ -69,6 +70,8 @@ test('多文件选择按完整清单顺序去重，未映射源码单独报告',
 
 test('AI 和伤害来源改动覆盖对应回归', () => {
     assert.ok(names(jobsForChangedFiles(['src/bot_brain.gd']).jobs).includes('bot_difficulty_check'));
+    assert.ok(names(jobsForChangedFiles(['src/realm.gd']).jobs).includes('realm_economy_probe'));
+    assert.ok(names(jobsForChangedFiles(['data/campaign.json']).jobs).includes('realm_economy_probe'));
     for (const source of ['campaign_combat', 'policy_combat', 'policy_siege']) {
         assert.ok(names(jobsForChangedFiles([`src/${source}.gd`]).jobs).includes('battle_stats_check'));
     }

@@ -23,6 +23,7 @@ func battle_for(kind: int, defender: int = 1):
 	game.factions = [faction_for(kind), faction_for(defender)]
 	game.phase = "deploy"
 	game.tiers = [3, 3]
+	game.gold = [int(game.unit(kind).cost), int(game.unit(defender).cost)]
 	check(game.buy(0, kind, Vector2i(12, 6)) == "", "buy " + game.unit(kind).id)
 	check(game.buy(1, defender, Vector2i(2, 6)) == "", "buy defender for " + game.unit(kind).id)
 	check(game.start(), "start " + game.unit(kind).id)
@@ -346,14 +347,23 @@ func check_cannon_friendly_lane(kind: int) -> void:
 		var source = company.men[0]
 		var same = company.men[1]
 		var ally = other_company.men[0]
+		var near_ally = other_company.men[1]
 		var first = enemy.men[0]
 		var target = enemy.men[1]
+		var near_enemy = sim.army[(1 - side) * sim.split + 1].men[0]
 		var line = [source, same, ally, first, target]
 		var direction = Vector2.RIGHT if side == 0 else Vector2.LEFT
 		var origin = Vector2(500, 300)
 		for i in line.size():
 			line[i].hp = 1000
 			line[i].pos = origin + direction * 30 * i
+		near_ally.hp = 1000
+		near_enemy.hp = 1000
+		near_ally.pos = first.pos + Vector2(0, sim.CANNON_IMPACT_RADIUS - 1)
+		near_enemy.pos = first.pos - Vector2(0, sim.CANNON_IMPACT_RADIUS - 1)
+		other_company.armor = 7
+		enemy.armor = 7
+		sim.army[near_enemy.unit].armor = 7
 		company.ballistic_spread = 0
 		sim._index()
 		sim._strike(source, target, company, 120)
@@ -363,29 +373,61 @@ func check_cannon_friendly_lane(kind: int) -> void:
 		while sim.tick < shot.arrival:
 			sim.tick += 1
 			sim._resolve_missiles()
-		check(sim.pending[same.id] == 0 and sim.pending[ally.id] == 0 and sim.friendly_hits == 0, label + " ignores friendly companies")
-		check(is_equal_approx(sim.pending[first.id], shot.power), label + " hits first enemy")
+		check(sim.pending[same.id] == 0 and sim.pending[ally.id] == 0, label + " ignores friendly companies along the path")
+		check(is_equal_approx(sim.pending[first.id], shot.power - enemy.armor), label + " hits first enemy")
+		check(is_equal_approx(sim.pending[near_ally.id], shot.power - other_company.armor) and is_equal_approx(sim.pending[near_enemy.id], shot.power - enemy.armor) and sim.friendly_hits == 1, label + " full friendly and enemy damage at impact after armor")
 		check(sim.pending[target.id] == 0 and sim.missiles.is_empty(), label + " stops at first enemy")
 
 		# If the enemy moves away, the cannon still finishes its finite,
 		# original flight path even when a friendly soldier occupies its end.
 		sim.pending.fill(0.0)
+		sim.friendly_hits = 0
 		sim.projectile_fx.clear()
 		sim._launch(source, target, company, company.power, 120)
 		var miss = sim.missiles[0]
 		var endpoint: Vector2 = miss.goal
 		first.pos.y += 100
 		target.pos.y += 100
+		near_enemy.pos.y += 100
 		ally.pos = endpoint
+		near_ally.pos = endpoint + Vector2(0, sim.CANNON_IMPACT_RADIUS + 1)
 		while sim.tick < miss.arrival - 1:
 			sim.tick += 1
 			sim._resolve_missiles()
 		check(sim.missiles.size() == 1 and miss.goal == endpoint, label + " retains snapshot until arrival")
+		check(sim.pending[ally.id] == 0, label + " no damage before reaching endpoint")
 		sim.tick += 1
 		sim._resolve_missiles()
 		check(sim.missiles.is_empty(), label + " missed shot expires at snapshot")
-		check(sim.pending[same.id] == 0 and sim.pending[ally.id] == 0 and sim.pending[first.id] == 0 and sim.pending[target.id] == 0, label + " harmless miss through friendly lane")
+		check(sim.pending[same.id] == 0 and sim.pending[first.id] == 0 and sim.pending[target.id] == 0 and sim.pending[near_ally.id] == 0, label + " misses all soldiers outside endpoint radius")
+		check(is_equal_approx(sim.pending[ally.id], miss.power - other_company.armor) and sim.friendly_hits == 1, label + " full friendly damage at missed endpoint")
 		check(sim.projectile_fx.any(func(fx): return fx.kind == "burst" and fx.pos == endpoint), label + " missed impact uses snapshot")
+
+func check_cannon_wall_burst() -> void:
+	var sim = attack_fixture(14, 1)
+	var features = preload("res://src/field_features.gd").new(1)
+	sim.features = features
+	var wall: Rect2 = features.WALLS[0]
+	var point := Vector2(wall.position.x, wall.get_center().y)
+	var source = sim.live[0]
+	var target = sim.live[1]
+	source.pos = point - Vector2(80, 0)
+	target.pos = Vector2(wall.end.x + 45, point.y)
+	var friend = sim.army[0].men[1]
+	friend.hp = 1000
+	friend.pos = point - Vector2(8, 0)
+	var enemy = add_defender(sim, 1, point + Vector2(0, 8))
+	sim.live.append(friend)
+	sim._launch(source, target, sim.army[0], 80.0, source.pos.distance_to(target.pos))
+	var shot = sim.missiles[0]
+	while sim.tick < shot.arrival and not sim.missiles.is_empty():
+		sim.tick += 1
+		sim._resolve_missiles()
+	check(sim.missiles.is_empty() and sim.pending[target.id] == 0, "cannon wall stops flight and protects distant target")
+	check(is_equal_approx(sim.pending[friend.id], 80.0) and is_equal_approx(sim.pending[enemy.id], 80.0), "cannon wall burst damages both nearby sides at full power")
+	check(sim.projectile_fx.any(func(fx): return fx.kind == "burst" and fx.pos.is_equal_approx(point)), "cannon wall burst uses wall contact point")
+	sim._resolve()
+	check(is_equal_approx(sim.stat_ff[0], 80.0) and is_equal_approx(sim.stat_dealt[0], 80.0), "cannon explosion attributes full friendly and enemy damage separately")
 
 func check_trample(kind: int) -> void:
 	var sim = attack_fixture(kind)
@@ -630,7 +672,7 @@ func check_musket(kind: int) -> void:
 	sim._index()
 	sim._move()
 	check(sim.missiles.is_empty() and source.swing < sim.tick and second.swing < sim.tick, unit_id + " no independent follow-up shot")
-	check(company.power == {"teppo": 60.9, "streltsy": 99.23, "arquebus": 114.52, "marine_gun": 52.28}[unit_id], unit_id + " increased power")
+	check(company.power == {"teppo": 66.99, "streltsy": 89.31, "arquebus": 109.94, "marine_gun": 62.74}[unit_id], unit_id + " volley power")
 
 	sim = attack_fixture(kind)
 	company = sim.army[0]
@@ -758,5 +800,6 @@ func _init() -> void:
 	check_thrower_obstruction()
 	check_ranged_ammo_budgets()
 	check_tsar_cannon()
+	check_cannon_wall_burst()
 	print("Attack checks: ", checks, ", failures: ", failures)
 	quit(1 if failures else 0)

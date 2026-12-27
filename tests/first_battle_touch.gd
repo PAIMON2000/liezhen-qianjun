@@ -23,11 +23,9 @@ func place_card(kind: int, cell: Vector2i, drag: bool):
 		touch(missed, false)
 		await RenderingServer.frame_post_draw
 		check(lesson.pending_company_id == id and g.game.gold[0] == budget - g.game.price(0, kind), "missed relocation keeps the paid unit")
-		touch(source, true)
-		move(slot)
-		touch(slot, false)
-		await RenderingServer.frame_post_draw
-		check(lesson.pending_company_id < 0 and g.game.find_company(0, id).cell == cell and g.game.gold[0] == budget - g.game.price(0, kind), "drag the purchased company without paying again")
+		await tap(source)
+		await tap(slot)
+		check(lesson.pending_company_id < 0 and g.game.find_company(0, id).cell == cell and g.game.gold[0] == budget - g.game.price(0, kind), "tap the purchased company then the gold slot without paying again")
 
 func coach_drag(mode: String, from_card := false) -> void:
 	await RenderingServer.frame_post_draw
@@ -101,7 +99,7 @@ func run():
 	check(g.game.gold[0] == 330 and g.game.armies[0].size() == 2, "wrong counter costs nothing")
 	shot("lesson_mistake")
 	await place_card(lesson.PIKE, lesson.FORMATION.counter.cell, true)
-	check(lesson.stage == "ready" and g.game.gold[0] == 230, "pikes face the enemy cavalry")
+	check(lesson.stage == "ready" and g.game.gold[0] == 150, "pikes face the enemy cavalry")
 	shot("lesson_ready")
 	var drill_deploy_zoom: float = g.deploy_zoom
 	await button("lesson_start")
@@ -125,7 +123,7 @@ func run():
 	g._process(20.0)
 	check(lesson.stage == "upgrade" and not lesson.assisted, "wait for a decision inside the confirmation")
 	await button("confirm_upgrade")
-	check(lesson.stage == "buy" and g.game.tiers[0] == 3 and g.game.gold[0] == 270, "unlock riders")
+	check(lesson.stage == "buy" and g.game.tiers[0] == 3 and g.game.gold[0] == 410, "unlock riders")
 	shot("lesson_buy")
 	var card = g.buttons.lesson_card.get_center()
 	var slot = g.project(g.game.center(0, lesson.RIDER_KIND, lesson.BUY_CELL))
@@ -136,7 +134,7 @@ func run():
 	g._process(2.0)
 	touch(g.field.get_center(), false)
 	g._process(2.0)
-	check(lesson.stage == "buy" and g.game.gold[0] == 270, "missed placement costs nothing")
+	check(lesson.stage == "buy" and g.game.gold[0] == 410, "missed placement costs nothing")
 	await tap(card)
 	check(lesson.stage == "buy" and g.game.phase == "deploy" and g.game.gold[0] == 10 and lesson.pending_company_id == lesson.RIDER, "tap recruits the rider before starting combat")
 	var rider_source: Vector2 = g.tutorial._purchased_area(g).get_center()
@@ -249,11 +247,13 @@ func run():
 	var routed: int = g.game.fighter(lesson.TARGET).company.routed
 	check(routed >= 0 and g.game.sim.events.any(func(event):
 		return event[1] == lesson.RIDER and event[2] == "背冲" and int(event[0]) == routed), "the enemy routs on the rear-charge tick")
-	check(g.buttons.keys() == ["lesson_anvil"], "only optional anvil drill may interrupt the quick-match transition")
+	check(g.buttons.has("lesson_anvil") and g.buttons.has("lesson_quick"), "victory offers a practice or quick-match choice")
 	check(not lesson.assisted and g.tutorial.completed, "manual win recorded before leaving")
 	check(not g.archive.has_played_round() and g.honors.stats().games == 0, "practice never counts for progression")
 	shot("lesson_win")
-	g._process(g.tutorial.RETURN_SECONDS + 0.1)
+	g._process(3.0)
+	check(g.tutorial.lesson == lesson and g.buttons.has("lesson_quick"), "victory waits for the player's choice")
+	await button("lesson_quick")
 	await RenderingServer.frame_post_draw
 	check(g.tutorial.lesson == null and g.room.active and g.home.mode == "ai" and g.game.phase == "opening", "victory loads an AI match")
 	check(g.options.quick and g.game.cfg.rounds == g.options.QUICK_ROUNDS and g.game.gold == [g.options.AI_QUICK_GOLD, g.options.AI_QUICK_GOLD], "the loaded match uses quick rules")

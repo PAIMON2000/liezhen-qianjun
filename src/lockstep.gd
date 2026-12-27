@@ -95,6 +95,7 @@ func fingerprint():
 		if c.skirmish and not c.orders.is_empty():
 			state.append(game.sim.skirmish_route_state(c))
 		if c.can_brace and game.sim.guard_target(c) >= 0: state.append(["guard",game.sim.guard_target(c)])
+		if c.pursuit_man >= 0: state.append(["pursuit",c.pursuit_man])
 		state.append([c.alive,c.routed,c.focus,c.center,c.axis,c.target,
 			c.orders.map(func(o): return [o.point,o.target])])
 	for m in game.sim.men:

@@ -6,14 +6,13 @@ const Record = preload("res://src/local_record.gd")
 const AT = preload("res://src/ui_a_theme.gd")
 const PATH = "user://lzqj_first_battle_v1.json"
 const CARDS = [Lesson.GUARD, Lesson.BOW, Lesson.PIKE]
-const RETURN_SECONDS := 2.4
 var lesson
 var _record
 var _home_game
 var _factions: Array
 var _mistake := 0.0
 var _hint := ""
-var _return_in := 0.0
+var _tap_company_selected := false
 var _coach_msg := ""
 var _coach_msg_time := 0.0
 var _coach_msg_step := ""
@@ -83,6 +82,7 @@ func _start_quick_match(g) -> void:
 	g.queue_redraw()
 
 func _changed(g) -> void:
+	_tap_company_selected = false
 	if g.game != lesson.game:
 		g.game = lesson.game
 		g.pixels.matchup(g.game.factions[0], g.game.factions[1])
@@ -118,7 +118,6 @@ func _changed(g) -> void:
 			g.camera.begin_battle(g)
 			_coach_camera(g, true)
 		"won":
-			_return_in = RETURN_SECONDS
 			completed = true
 			pending = false
 			_record.write_data({"status": "won"})
@@ -133,11 +132,6 @@ func update(g, delta: float) -> void:
 	if lesson.stage in ["lost", "compare"]:
 		return
 	if lesson.stage == "won":
-		_return_in -= delta
-		if _return_in <= 0.0:
-			_start_quick_match(g)
-		else:
-			g.queue_redraw()
 		return
 	_mistake = maxf(0, _mistake - delta)
 	var before = lesson.stage
@@ -153,6 +147,8 @@ func update(g, delta: float) -> void:
 func handle(g, key: String) -> void:
 	match key:
 		"lesson_exit": _leave(g)
+		"lesson_quick":
+			if lesson.stage == "won": _start_quick_match(g)
 		"lesson_anvil":
 			if (lesson.stage == "shield" and not pending) or lesson.stage == "won":
 				lesson._enter("compare")
@@ -366,10 +362,13 @@ func press(g, at: Vector2) -> void:
 			g.gesture = "button"
 		elif g.pressed_key == "" and g.field.has_point(at) and _purchased_area(g).grow(8).has_point(at):
 			g.gesture = "lesson_drag"
+		elif g.pressed_key == "" and _tap_company_selected and g.field.has_point(at) and _slot(g).grow(18).has_point(at):
+			g.gesture = "lesson_drag"
 		else:
 			g.gesture = "blocked"
+			_tap_company_selected = false
 			_mistake = 1.8
-			_hint = "拖动场上的新部队到金框内"
+			_hint = "拖到金框，或点部队再点金框"
 	elif g.pressed_key.begins_with("lesson_pick_"):
 		var kind = int(g.pressed_key.trim_prefix("lesson_pick_"))
 		if kind != Lesson.FORMATION[lesson.stage].kind:
@@ -407,6 +406,7 @@ func release(g, at: Vector2) -> void:
 		var target: Dictionary = lesson.deployment_target()
 		if g.pressed_key != "" and not g.moved and g.input.button_at(g, at) == g.pressed_key:
 			if lesson.recruit(target.kind):
+				_tap_company_selected = false
 				_mistake = 0
 				g.sound.play_effect("recruit")
 			else:
@@ -414,9 +414,16 @@ func release(g, at: Vector2) -> void:
 				_hint = "当前无法招募，请拖兵牌到金框"
 				g.sound.play_effect("error")
 			return
+		var valid_slot: bool = g.field.has_point(at) and _slot(g).grow(18).has_point(at)
 		if not g.moved and lesson.pending_company_id >= 0:
-			return
-		if g.moved and g.field.has_point(at) and _slot(g).grow(18).has_point(at):
+			if not (_tap_company_selected and valid_slot):
+				_tap_company_selected = g.field.has_point(at) and _purchased_area(g).grow(8).has_point(at)
+				if _tap_company_selected:
+					_mistake = 2.5
+					_hint = "已选中，点金框免费移位"
+					g.sound.play_effect("select")
+				return
+		if valid_slot and (g.moved or _tap_company_selected):
 			if lesson.stage == "buy":
 				ok = lesson.buy(Lesson.BUY_CELL)
 			else:
@@ -556,7 +563,8 @@ func _formation(g) -> void:
 	var guide = lesson.stage != "counter" or lesson.demo or purchased or g.gesture == "lesson_drag"
 	if purchased:
 		title = "拖动已招募的" + g.game.unit(target.kind).name + "到金框"
-		note = "调整新部队的位置无需再次付费"
+		note = "也可点部队再点金框，移位免费"
+		if _tap_company_selected: title = "已选中，点金框部署"
 	if g.gesture == "lesson_drag" and g.moved and _slot(g).grow(18).has_point(g.drag_point):
 		title = "松手部署" + g.game.unit(target.kind).name
 	for i in CARDS.size():
@@ -737,11 +745,14 @@ func _result(g) -> void:
 	g.draw_rect(Rect2(0, 0, g.w, g.h), Color(3/255.0, 11/255.0, 18/255.0, 0.80))
 	var won = lesson.stage == "won"
 	if won:
-		AT.chamfer(g, Rect2(x - 242, y - 96, 484, 192), 8.0, Color(5/255.0, 15/255.0, 25/255.0, 0.95), AT.CARD_BORDER, AT.BUTTON_HIGHLIGHT)
-		g._text(x - 200, y - 30, 400, "初战教学完成", 32, g.GOLD)
-		AT.ornament(g, x, y - 10, 188, Color(199/255.0, 162/255.0, 98/255.0, 0.55))
-		g._text(x - 218, y + 24, 436, "即将进入快速人机房间", 17, g.GREEN)
-		_a_button(g, "lesson_anvil", Rect2(x - 100, y + 38, 200, 44), "先试试铁砧练习")
+		AT.chamfer(g, Rect2(x - 242, y - 114, 484, 228), 8.0, Color(5/255.0, 15/255.0, 25/255.0, 0.95), AT.CARD_BORDER, AT.BUTTON_HIGHLIGHT)
+		g._text(x - 200, y - 55, 400, "初战教学完成", 29, g.GOLD)
+		AT.ornament(g, x, y - 39, 188, Color(199/255.0, 162/255.0, 98/255.0, 0.55))
+		g._text(x - 218, y - 10, 436, "布阵克制 · 动员招募 · 侧翼背冲", 15, g.GREEN)
+		g._text(x - 218, y + 16, 436, "快速人机 · %d 回合 · %d 生命 · %d 金" % [g.options.QUICK_ROUNDS, g.options.QUICK_LIFE, g.options.AI_QUICK_GOLD], 16, g.GOLD)
+		g._text(x - 218, y + 38, 436, "回合获胜削减对方生命，耗尽生命获胜", 13, g.DIM)
+		_a_button(g, "lesson_anvil", Rect2(x - 208, y + 52, 190, 48), "继续练习铁砧")
+		_a_button(g, "lesson_quick", Rect2(x - 8, y + 52, 216, 48), "开始人机对战", true)
 		return
 	AT.chamfer(g, Rect2(x - 242, y - 116, 484, 232), 8.0, Color(5/255.0, 15/255.0, 25/255.0, 0.95), AT.CARD_BORDER, AT.BUTTON_HIGHLIGHT)
 	g._text(x - 200, y - 82, 400, "演练结束  ·  可从骑兵冲锋重试", 15, g.GREEN)

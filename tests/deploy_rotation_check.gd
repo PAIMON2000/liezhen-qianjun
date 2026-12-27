@@ -17,11 +17,29 @@ func _init() -> void:
 	call_deferred("run")
 
 func touch(at: Vector2, pressed: bool, id: int = 0) -> void:
-	if pressed: g.input.press(g, id, at, false)
-	else: g.input.release(g, id, at, false)
+	var event := InputEventScreenTouch.new()
+	event.position = g.to_global(at)
+	event.index = id
+	event.pressed = pressed
+	root.push_input(event, true)
 
 func move(at: Vector2, id: int = 0) -> void:
-	g.input.motion(g, id, at)
+	var event := InputEventScreenDrag.new()
+	event.position = g.to_global(at)
+	event.index = id
+	root.push_input(event, true)
+
+func mouse_button(at: Vector2, button: int, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = g.to_global(at)
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
+
+func mouse_move(at: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = g.to_global(at)
+	root.push_input(event, true)
 
 func next_frame() -> void:
 	await process_frame
@@ -51,16 +69,15 @@ func run() -> void:
 	model.phase = "deploy"
 	model.tiers = [3, 3]
 	model.gold = [10000, 10000]
-	var kinds_2x5 := 0
-	var kinds_2x3 := 0
+	var formations := {}
 	for kind in model.cfg.units.size():
 		var size: Vector2i = model.footprints[kind]
 		var u: Dictionary = model.unit(kind)
 		if size != Vector2i(int(u.count / u.files), int(u.files)) or size.x < 1 or size.y < 1:
 			check(false, "footprint matches exact formation ranks and files for kind %d" % kind)
-		if size == Vector2i(2, 5): kinds_2x5 += 1
-		if size == Vector2i(2, 3): kinds_2x3 += 1
-	check(kinds_2x5 > 80 and kinds_2x3 > 20, "footprints group into 2x5 infantry and 2x3 cavalry sizes")
+		formations[size] = true
+	for size in [Vector2i(2, 6), Vector2i(2, 5), Vector2i(2, 4), Vector2i(2, 3), Vector2i(2, 2), Vector2i(1, 3), Vector2i(1, 2)]:
+		check(formations.has(size), "roster includes formation " + str(size))
 
 	var probe := Model.new(7)
 	probe.phase = "deploy"
@@ -120,21 +137,80 @@ func run() -> void:
 	check(g.placement_rot == 1 and absf(rotated_preview.x - preview_center.x) <= g.game.PITCH.x * 0.5 + 0.01 and absf(rotated_preview.y - preview_center.y) <= g.game.PITCH.y * 0.5 + 0.01, "second tap rotates preview around center")
 	await g._command("buy")
 	check(g.game.armies[0].size() == 1 and int(g.game.armies[0][0].get("rot", 0)) == 1, "buy rotated preview")
+	await next_frame()
+	var rotated_company: Dictionary = g.game.armies[0][0]
+	var rotated_cell: Vector2i = rotated_company.cell
+	var rotated_screen: Vector2 = g.project(g.game.center(0, 1, rotated_cell, 1))
+	touch(rotated_screen, true)
+	move(rotated_screen + Vector2(15, 0))
+	check(g.moving_id == rotated_company.id and g.grab_delta.length() < 0.01, "rotated company drag uses its actual formation center")
+	g.input.release(g, 0, rotated_screen, true)
+	check(rotated_company.cell == rotated_cell, "canceling rotated company drag preserves its cell")
 
 	# Drag to deploy. Select with the first tap and rotate with the second.
 	g._command("kind_0")
 	var drop_cell := free_cell(g.game, 0, 0, Vector2i(14, 18))
 	var drop_screen: Vector2 = g.project(g.game.center(0, 0, drop_cell, 0))
 	var card_screen: Vector2 = g.buttons.kind_0.get_center()
+	var menu_screen: Vector2 = g.buttons.menu.get_center()
+	var gold_before_drag: int = g.game.gold[0]
 	touch(card_screen, true)
+	move(menu_screen)
+	check(g.gesture == "card" and g.moved and g.hover_cell == g.NO_CELL, "drag across menu keeps the card held")
+	touch(menu_screen, true, 1)
+	move(drop_screen, 1)
+	check(g.gesture == "card" and g.touches.keys() == [0] and g.dialog == "", "second touch cannot cancel drag or activate menu")
+	# Exercise each overlapping HUD hit area without depending on screen width
+	# or on the renderer having already hidden the controls this frame.
+	var overlay := Rect2(drop_screen - Vector2(8, 8), Vector2(16, 16))
+	g.buttons["test_drag_overlay"] = overlay
 	move(drop_screen)
+	check(g.hover_cell == drop_cell, "button hit area does not block a valid drag preview")
+	g.buttons.erase("test_drag_overlay")
+	g.renderer.disabled_tools["test_drag_overlay"] = overlay
+	move(drop_screen)
+	check(g.hover_cell == drop_cell, "disabled tool does not block a valid drag preview")
+	g.renderer.disabled_tools.erase("test_drag_overlay")
+	g.renderer.deploy_panels.append(overlay)
+	move(drop_screen)
+	check(g.hover_cell == drop_cell and g.game.gold[0] == gold_before_drag, "panel does not block drag preview or spend gold")
 	touch(drop_screen, false)
+	touch(menu_screen, false, 1)
+	g.renderer.deploy_panels.erase(overlay)
 	await next_frame()
-	check(g.game.armies[0].size() == 2, "drag card out deploys once")
+	check(g.game.armies[0].size() == 2 and g.game.gold[0] == gold_before_drag - g.game.price(0, 0) and g.dialog == "" and g.touches.is_empty(), "primary release deploys once through overlay while second touch is ignored")
 	if g.game.armies[0].size() < 2:
 		quit(1)
 		return
 	var placed: Dictionary = g.game.armies[0].back()
+	var balance_after_drag: int = g.game.gold[0]
+	card_screen = g.buttons.kind_0.get_center()
+	touch(card_screen, true)
+	move(drop_screen)
+	touch(drop_screen, false)
+	check(g.game.armies[0].size() == 2 and g.game.gold[0] == balance_after_drag, "overlapping formation rejects drop without spending gold")
+	touch(card_screen, true)
+	move(menu_screen)
+	touch(menu_screen, false)
+	check(g.game.armies[0].size() == 2 and g.dialog == "" and g.touches.is_empty(), "drop outside battlefield cancels without opening menu")
+	touch(card_screen, true)
+	move(drop_screen)
+	g.input.release(g, 0, drop_screen, true)
+	check(g.touches.is_empty() and g.gesture == "" and g.hover_cell == g.NO_CELL, "system cancel releases drag ownership")
+	var zoom_before_pinch: float = g.deploy_zoom
+	var center_before_pinch: Vector2 = g.deploy_center
+	var ground_a: Vector2 = g.field.get_center() + Vector2(35, -20)
+	var ground_b: Vector2 = ground_a + Vector2(25, 0)
+	touch(ground_a, true)
+	touch(ground_b, true, 1)
+	move(ground_b + Vector2(20, 0), 1)
+	check(g.gesture == "pinch" and g.deploy_zoom > zoom_before_pinch, "two fingers starting on open ground can still zoom")
+	touch(ground_b + Vector2(20, 0), false, 1)
+	touch(ground_a, false)
+	g.deploy_zoom = zoom_before_pinch
+	g.deploy_center = center_before_pinch
+	g._layout()
+	await next_frame()
 	check(g.selected_id == -1, "dragged unit tracked without replacing start button")
 	var size_before: Vector2i = g.game.company_size(placed)
 	await tap(g.project(g.game.center(0, placed.kind, placed.cell, int(placed.get("rot", 0)))))
@@ -154,11 +230,24 @@ func run() -> void:
 	var saved_army: Array = g.game.armies[0].duplicate(true)
 	var saved_balance: int = g.game.gold[0]
 	var destination := free_cell(g.game, placed.kind, 0, Vector2i(6, 12))
-	g.moving_id = placed.id
-	g.selected_kind = placed.kind
-	g.input.drop_card(g, g.project(g.game.center(0, placed.kind, destination)))
-	g.moving_id = -1
-	check(placed.cell == destination, "move changes selected company")
+	var from_screen: Vector2 = g.project(g.game.center(0, placed.kind, placed.cell))
+	var to_screen: Vector2 = g.project(g.game.center(0, placed.kind, destination))
+	var zoom_before: float = g.deploy_zoom
+	mouse_button(from_screen, MOUSE_BUTTON_LEFT, true)
+	mouse_move(to_screen)
+	mouse_button(to_screen, MOUSE_BUTTON_RIGHT, true)
+	mouse_button(to_screen, MOUSE_BUTTON_RIGHT, false)
+	mouse_button(to_screen, MOUSE_BUTTON_WHEEL_UP, true)
+	check(g.gesture == "reposition" and g.moving_id == placed.id and g.touches.has(-1) and g.deploy_zoom == zoom_before, "right click and wheel cannot interrupt mouse reposition")
+	mouse_move(menu_screen)
+	mouse_move(to_screen)
+	mouse_button(to_screen, MOUSE_BUTTON_LEFT, false)
+	check(placed.cell == destination and g.game.gold[0] == saved_balance, "left release after crossing UI moves selected company without spending")
+	await next_frame()
+	mouse_button(to_screen, MOUSE_BUTTON_LEFT, true)
+	mouse_move(menu_screen)
+	mouse_button(menu_screen, MOUSE_BUTTON_LEFT, false)
+	check(placed.cell == destination and g.dialog == "" and g.touches.is_empty(), "invalid reposition leaves company in place and restores input")
 	g._command("undo_recent")
 	check(g.game.armies[0] == saved_army and g.game.gold[0] == saved_balance, "undo movement restores cell without gold")
 	g._command("undo_recent")

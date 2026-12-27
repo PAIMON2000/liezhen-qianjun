@@ -59,7 +59,7 @@ func handle(g, key: String):
 	if g.tutorial.uses_overlay() or (g.tutorial.lesson and (key in ["lesson_exit", "lesson_retry"] or key.begins_with("lesson_coach"))):
 		g.tutorial.handle(g, key)
 		return
-	if g.tutorial.lesson and key in ["menu", "pause", "speed", "book", "mini_map", "toggle_flags", "tools_fold", "tools_unfold"]:
+	if g.tutorial.lesson and key in ["menu", "pause", "speed", "book", "mini_map", "toggle_flags", "toggle_marks", "tools_fold", "tools_unfold"]:
 		return
 	if g.dialog == "support":
 		if key == "support_watch":
@@ -177,6 +177,19 @@ func handle(g, key: String):
 			g.policies.expanded = -1
 			g._cancel_gesture()
 			return
+	if key == "toggle_flags" and g.renderer.deployment_tools(g) and g.dialog == "" and not g.settings_open and not g._dragging_card():
+		g.deploy_flags_visible = not g.deploy_flags_visible
+		g.queue_redraw()
+		return
+	if key == "toggle_marks":
+		var draft: bool = g.renderer.deployment_tools(g)
+		if g.renderer.ribbon.available(g) and (draft or not g.battle_tools_folded) and not g.renderer.dragging_order(g) and not g._dragging_card():
+			g.damage_marks_visible = not g.damage_marks_visible
+			g.queue_redraw()
+		return
+	if key == "policies" and g.renderer.deployment_tools(g) and g.dialog == "" and not g.policies.can_view(g):
+		g._deny("本场布阵暂无国策可查看")
+		return
 	if key in ["tools_fold", "tools_unfold"]:
 		if g.game.phase == "battle" and g.dialog == "" and not g.settings_open and not g.tutorial.uses_overlay():
 			g.battle_tools_folded = key == "tools_fold"
@@ -273,9 +286,9 @@ func handle(g, key: String):
 			g.deploy_zoom = g.camera.default_deploy_zoom(g)
 		g.queue_redraw()
 		return
-	if g.dialog == "battle_stats":
-		if key in ["battle_stats_close", "close"]:
-			g.dialog = ""
+	if g.battle_stats_open and key in ["battle_stats_close", "stats_side_0", "stats_side_1", "stats_prev", "stats_next", "stats_damage", "stats_taken"]:
+		if key == "battle_stats_close":
+			g.battle_stats_open = false
 		elif key in ["stats_side_0", "stats_side_1"]:
 			var tab_side := 0 if key == "stats_side_0" else 1
 			if g.battle_stats_side != tab_side:
@@ -285,13 +298,18 @@ func handle(g, key: String):
 			g.battle_stats_page = maxi(0, g.battle_stats_page - 1)
 		elif key == "stats_next":
 			g.battle_stats_page += 1
+		elif key in ["stats_damage", "stats_taken"]:
+			g.battle_stats_metric = "dealt" if key == "stats_damage" else "taken"
+			g.battle_stats_page = 0
 		g._cancel_gesture()
 		g.queue_redraw()
 		return
-	if key == "battle_stats" and g.dialog == "" and g.game.phase == "result" and not g.settings_open:
-		g.dialog = "battle_stats"
-		g.battle_stats_side = 0
-		g.battle_stats_page = 0
+	if key == "battle_stats" and g.dialog == "" and g.renderer.battle_stats_available(g) and not g.settings_open and not g._dragging_card() and not g.renderer.dragging_order(g):
+		g.battle_stats_open = not g.battle_stats_open
+		if g.battle_stats_open:
+			g.battle_stats_side = 0
+			g.battle_stats_page = 0
+			g.battle_stats_metric = "dealt"
 		g._cancel_gesture()
 		g.queue_redraw()
 		return
@@ -585,5 +603,5 @@ func handle(g, key: String):
 				g.game.cp[0] = mini(g.game.cp[0] + 1, g.game.command_limit(0))
 				g.game.order_log.pop_back()
 		"speed": g.speed = 1 if g.speed == 4 else g.speed * 2
-		"zoom_fit": g._fit(g._initial_zoom() if g._overview_centered() else g.FULL_VIEW, g._overview_centered())
+		"zoom_fit": g._fit(g._initial_zoom() if g._overview_centered() else g.camera.battle_min_zoom(g), g._overview_centered())
 	g._layout()

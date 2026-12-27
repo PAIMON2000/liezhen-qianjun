@@ -357,8 +357,26 @@ func run():
 	audit("roster")
 	check(g.buttons.menu == g.renderer.AT.menu_box(g), "menu uses shared anchor")
 	check(not g.buttons.has("deploy_view") and not g.buttons.has("deploy_side"), "camera shortcuts removed")
-	for key in ["book", "policies"]:
-		check(g.buttons[key].position.y >= 56 and g.buttons[key].size.y == 44, "tools stay below flags " + key)
+	var panel_keys := ["book", "policies", "battle_stats", "toggle_flags", "mini_map", "toggle_marks"]
+	for key in panel_keys:
+		check(g.buttons.has(key) and g.buttons[key].position.y >= 56 and g.buttons[key].size.y == 46, "tools stay below flags " + key)
+	var draft_tools: Dictionary = g.buttons.duplicate()
+	check(g.renderer.battle_stat_rows(g).is_empty(), "first deployment has no historical statistics")
+	await button("battle_stats")
+	check(g.battle_stats_open and g.buttons.has("battle_stats_close") and not g.buttons.has("stats_taken"), "first deployment explains absent statistics without fake rows")
+	await button("battle_stats_close")
+	check(not g.battle_stats_open, "empty statistics overlay closes")
+	await button("toggle_marks")
+	check(g.damage_marks_visible, "damage markers can be selected before battle")
+	await button("toggle_flags")
+	check(not g.deploy_flags_visible and g.deploy_tags.is_empty(), "draft flags toggle hides pennants")
+	await button("toggle_flags")
+	check(g.deploy_flags_visible and not g.deploy_tags.is_empty(), "draft flags toggle restores pennants")
+	await button("mini_map")
+	check(g._chart_visible(), "draft minimap opens")
+	await button("mini_map")
+	check(not g._chart_visible(), "draft minimap closes")
+	stable(draft_tools, panel_keys)
 	for k in g.game.recruits(0):
 		check(g.buttons["kind_"+str(k)].size.is_equal_approx(Vector2(46,56)), "match battle card pitch")
 	for tool in ["rotate", "density"]:
@@ -377,8 +395,9 @@ func run():
 			g._clear_selection()
 			g.queue_redraw()
 			await RenderingServer.frame_post_draw
-	check(g.buttons.policies.position.y == g.buttons.book.position.y, "policies next to book")
-	check(g.buttons.upgrade.end.y == g.h - 66 and g.buttons.upgrade.position.x > g.w / 2 + 80, "mobilize above right recruits")
+	check(g.buttons.policies.end.y + g.renderer.ribbon.ROW_GAP == g.buttons.book.position.y, "policies above book")
+	check(g.buttons.upgrade.end.y == g.h - 66 and g.buttons.upgrade.end.x < g.buttons.toggle_marks.position.x, "mobilize has its own clear budget slot")
+	for key in panel_keys: check(not g.buttons.upgrade.intersects(g.buttons[key]), "mobilize clear of " + key)
 	var treasury = g.game.gold[0]
 	g.game.gold[0] = g.game.upgrade_cost(0)
 	g.renderer.tick_mobilization(g, 0.6)
@@ -443,6 +462,7 @@ func run():
 	touch(g.buttons.kind_3.get_center(), true)
 	move(recruit_point)
 	await RenderingServer.frame_post_draw
+	for key in panel_keys: check(not g.buttons.has(key), "drag hides " + key)
 	check(g.game.gold[0] == balance and g.hover_cell != g.NO_CELL, "drag preview is free")
 	check(g.renderer.projected_gold(g) == balance - cost, "drag forecasts actual balance")
 	shot("drag_recruit")
@@ -517,6 +537,8 @@ func run():
 	check(g.renderer.pause_label(g) == "开战" and g.renderer._stage(g) == "等待开战", "entry is planning rather than a resumed fight")
 	check(g.round_cue == 0 and g.buttons.has("tools_unfold") and not g.buttons.has("book"), "no cue or popup after commit")
 	await button("tools_unfold")
+	stable(draft_tools, panel_keys)
+	check(g.damage_marks_visible, "deployment damage marker choice persists into battle")
 	var ribbon = g.renderer.ribbon
 	var cursor := InputEventMouseMotion.new()
 	cursor.position = g.to_global(g.buttons.book.get_center())
@@ -546,7 +568,9 @@ func run():
 	var saved_pan = g.camera_pan
 	var was_paused = g.paused
 	g.paused = true
-	g._pan(book_point + Vector2(-122, -42) - g.project(g._company_pos(g.game.fighter(own))))
+	var tools_left := minf(g.buttons.toggle_flags.position.x, g.buttons.book.position.x)
+	# Put the source flag well clear of both columns; the target is still the hidden book button.
+	g._pan(Vector2(tools_left - 65, book_point.y - 42) - g.project(g._company_pos(g.game.fighter(own))))
 	await RenderingServer.frame_post_draw
 	await drag_unit(own, book_point)
 	check(g.game.cp[0] == stamina_before - 1 and g.buttons.has("book") and g.dialog == "", "drop over hidden book issues one order")
@@ -566,14 +590,18 @@ func run():
 	check(g.selected_id == -1, "clear unit inspection")
 	await button("toggle_flags")
 	var primary = g.buttons.duplicate()
-	var first: Rect2 = primary.mini_map
+	var first: Rect2 = primary.book
 	check(not g.chart_open and not g._chart_visible(), "map starts folded")
 	check(g.field.position.y == 0, "battle terrain reaches the top")
 	var dock_edge: float = g.UI.content_bounds(g.w).end.x - 1.0
-	check(primary.book.end.y == primary.toggle_flags.position.y and primary.toggle_flags.end.y == primary.mini_map.position.y, "tools stack vertically above dock")
-	check(primary.book.position.x == primary.toggle_flags.position.x and primary.toggle_flags.position.x == primary.mini_map.position.x, "tools share a right aligned column")
+	check(primary.toggle_flags.end.y + g.renderer.ribbon.ROW_GAP == primary.mini_map.position.y and primary.mini_map.end.y + g.renderer.ribbon.ROW_GAP == primary.toggle_marks.position.y, "display tools have equal row spacing above dock")
+	check(primary.toggle_flags.position.x == primary.mini_map.position.x and primary.mini_map.position.x == primary.toggle_marks.position.x, "display tools share the left column")
+	var stats_row: Rect2 = primary.toggle_flags if primary.has("policies") else primary.mini_map
+	check(primary.battle_stats.position.y == stats_row.position.y and primary.book.position.y == primary.toggle_marks.position.y, "information and display tools share row baselines")
 	if g.game.policies_enabled:
-		check(primary.policies.position.x == primary.book.position.x and primary.policies.end.y == primary.book.position.y, "policies above book")
+		check(primary.policies.position.x == primary.book.position.x and primary.policies.position.y == primary.mini_map.position.y, "policies above book on the middle grid row")
+	check(primary.has("battle_stats") and primary.battle_stats.position.x == primary.book.position.x and primary.battle_stats.size == primary.book.size and primary.toggle_marks.end.x + g.renderer.ribbon.COLUMN_GAP == primary.book.position.x, "statistics, book and policies form a separate equal-size information column")
+	check(g.renderer.glyphs.sample("battle_stats", 20).get_image().get_used_rect().has_area(), "statistics has a visible pixel glyph")
 	check(is_equal_approx(first.end.x, dock_edge) and first.end.y < primary.tools_fold.position.y, "popup aligned inside safe edge")
 	var stamina: Rect2 = g.renderer.stamina_bounds(g)
 	var letters = g.renderer.letters
@@ -588,6 +616,13 @@ func run():
 	check(not primary.has("map_woods") and not primary.has("map_buildings") and not primary.has("zoom_fit"), "folded map hides tools")
 	await button("mini_map")
 	check(g.chart_open and g._chart_visible(), "map opens on the left")
+	await button("battle_stats")
+	check(g.battle_stats_open and not g.chart_open and g.dialog == "", "statistics tool opens and clears the overlapping map")
+	audit("combat_statistics")
+	await button("battle_stats")
+	check(not g.battle_stats_open, "statistics tool closes its own chart")
+	await button("mini_map")
+	check(g.chart_open, "map remains accessible from the same tools")
 	stable(primary, ["book", "toggle_flags", "mini_map", "pause", "speed"])
 	primary = g.buttons.duplicate()
 	check(g.UI.content_bounds(g.w, g.h).encloses(g._chart()) and g._chart().end.x < primary.book.position.x and not g._chart().intersects(primary.menu), "expanded chart on the left away from right rail")
@@ -618,7 +653,9 @@ func run():
 	var arena = g.game.BATTLEFIELD
 	var extent = g.project(arena.end) - g.project(arena.position)
 	check(is_equal_approx(extent.aspect(), arena.size.aspect()), "world art is proportional")
-	check(g.field.grow(0.01).encloses(Rect2(g.project(arena.position), extent)), "whole map fits")
+	var world_view := Rect2(g.project(arena.position), extent)
+	var canvas := Rect2(0, 0, g.w, g.h)
+	check(world_view.grow(0.01).encloses(canvas) and world_view.get_center().is_equal_approx(canvas.get_center()), "fog-limited overview fills and centers the canvas")
 	check(is_equal_approx(g._chart().size.aspect(), arena.size.aspect()), "mini map is proportional")
 	check(not g.chart_open, "overview folds the map")
 	await switch_battle_view()
@@ -628,11 +665,13 @@ func run():
 	for step in 2:
 		if g.speed != 4: await button("speed")
 	await button("tools_fold")
-	check(g.buttons.has("tools_unfold") and not g.buttons.has("book"), "manual fold clears the field")
+	check(g.buttons.has("tools_unfold") and not g.buttons.has("book") and not g.buttons.has("battle_stats"), "manual fold clears the field including statistics")
 	await check_results()
 	g.queue_redraw()
 	await RenderingServer.frame_post_draw
 	check(g.game.phase == "deploy" and not g.buttons.has("next"), "automatic round transition")
+	stable(primary, panel_keys)
+	audit("round_two_draft_tools")
 	await button("start")
 	if g.dialog == "reserve": await button("commit_draft")
 	check(g.game.round_no == 2 and g.buttons.has("tools_unfold"), "same match keeps toolbar folded on round two")
@@ -667,9 +706,9 @@ func check_results() -> void:
 	g.game.step()
 	check(g.game.phase == "result" and g.game.match_over and 0 not in g.game.life, "round cap opens the final report")
 	await inspect_state("result")
-	g.dialog = "battle_stats"
+	g.battle_stats_open = true
 	await inspect_state("statistics")
-	g.dialog = ""
+	g.battle_stats_open = false
 	g.flow.daily_active = true
 	await inspect_state("daily_result")
 	g.flow.daily_active = false

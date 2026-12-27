@@ -14,6 +14,7 @@ var state := "platform"
 var cloud_state := "off"
 var alias_name := ""
 var player_name := ""
+var player_avatar: Texture2D
 var identity_sync_error := false
 var boards := {}
 var leaders := {}
@@ -109,6 +110,7 @@ func _accept(event: Dictionary) -> void:
 				_accept({"type": "unavailable", "reason": "account"})
 				return
 			career.select_profile(event.profile)
+			player_avatar = null
 			alias_name = str(event.get("name", ""))
 			player_name = str(event.get("nick", "")).strip_edges()
 			identity_sync_error = false
@@ -131,11 +133,18 @@ func _accept(event: Dictionary) -> void:
 		"identity_error":
 			identity_sync_error = true
 			player_name_changed.emit()
+		"avatar":
+			var data := str(event.get("data", ""))
+			if state == "ready" and not data.is_empty() and data.length() <= 32768:
+				var picture := Image.new()
+				if picture.load_png_from_buffer(Marshalls.base64_to_raw(data)) == OK and picture.get_size() == Vector2i(64, 64):
+					player_avatar = ImageTexture.create_from_image(picture)
 		"unavailable":
 			state = event.get("reason", "platform")
 			cloud_state = "off"
 			alias_name = ""
 			player_name = ""
+			player_avatar = null
 			identity_sync_error = false
 			player_name_changed.emit()
 			available.clear()

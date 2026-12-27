@@ -16,6 +16,16 @@ var _resume := {}
 var _daily_origin := []
 var _verified := false
 var _receive_web
+var last_round_stats: Array = []
+var _last_stats_round := 0
+var _last_stats_model := 0
+var _last_stats_duel := 0
+
+
+func has_previous_stats(g) -> bool:
+	if g.game.phase != "deploy" or last_round_stats.is_empty() or _last_stats_round != g.game.round_no - 1: return false
+	if g.duel: return _last_stats_duel == g.duel.get_instance_id()
+	return _last_stats_duel == 0 and _last_stats_model == g.game.get_instance_id()
 
 func _change_game(g, model) -> void:
 	g.game = model
@@ -61,6 +71,11 @@ func finish(g) -> void:
 	if g.duel and not g.duel.verified:
 		return
 	_saved_sim = model.sim.get_instance_id()
+	if g.options.standard_ai(g) or g.duel:
+		last_round_stats = model.sim.company_stats()
+		_last_stats_round = model.round_no
+		_last_stats_model = model.get_instance_id()
+		_last_stats_duel = g.duel.get_instance_id() if g.duel else 0
 	var seat = g._my_side()
 	if g.metrics.bridge:
 		var channel = g.metrics.play_mode(g)

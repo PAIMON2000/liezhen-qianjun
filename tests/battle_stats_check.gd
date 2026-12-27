@@ -127,12 +127,14 @@ func main() -> void:
 
 	var synthetic: Array = []
 	for i in 12:
-		synthetic.append({"index": i, "name": "测试%d" % i, "side": 0, "dealt": (12 - i) * 100, "taken": 50, "kills": 2, "lost": 3, "left": 10, "ff": 0, "threat": "", "is_misc": false})
+		synthetic.append({"index": i, "name": "测试%d" % i, "side": 0, "dealt": (12 - i) * 100, "taken": i * 50, "kills": 2, "lost": 3, "left": 10, "ff": 0, "threat": "", "is_misc": false})
 	var p0 := Counters.rows_for_side(synthetic, 0, 0, 5)
 	var p2 := Counters.rows_for_side(synthetic, 0, 99, 5)
 	check(int(p0.pages) == 3 and p0.items.size() == 5, "pagination splits 12 rows into 3 pages")
 	check(int(p2.page) == 2 and p2.items.size() == 2, "out-of-range page clamps to last page")
 	check(int(p0.items[0].dealt) == 1200, "rows sorted by dealt descending")
+	var tank := Counters.rows_for_side(synthetic, 0, 0, 5, "taken")
+	check(int(tank.items[0].taken) == 550 and int(tank.items[0].index) == 11, "tank chart sorted by damage taken rather than output")
 
 	print("Battle stats check failures ", failures)
 	quit(1 if failures else 0)

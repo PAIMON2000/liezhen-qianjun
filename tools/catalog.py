@@ -20,7 +20,8 @@ args = parser.parse_args()
 def text(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
-version = re.search(r'config/version="([^"]+)"', text("project.godot"))[1]
+game_version = re.search(r'config/version="([^"]+)"', text("project.godot"))[1]
+version = game_version + "-20261228"
 names = json.loads(re.search(r"const NAMES = (\[.*?\])", text("src/pixel_units.gd"), re.S)[1])
 with (ROOT / "docs/asset-rights.csv").open(encoding="utf-8-sig", newline="") as file:
     approvals = {}
@@ -72,7 +73,7 @@ for name, file, use in [
     ("羊群动作","wildlife/sheep_motion","src/wildlife_view.gd")]:
     add("环境布景", name, "skins/"+file+".png", use)
 for name,file,use in [
-    ("战斗动效","battle_fx","oak_fx"),("兵种标识","unit_marks","unit_icons"),
+    ("战斗动效","battle_fx","oak_fx"),("伤害范围圈","damage_ring","damage_ring"),("兵种标识","unit_marks","unit_icons"),
     ("回合题字","round_gold","round_type"),("指令图标","mist_symbols","command_glyphs")]:
     add("战斗表现",name,"src/"+file+".png","src/"+use+".gd")
 for key, name in zip("cards walls sites saint elephant".split(),"国策卡面 城防设施 国策地标 圣女 战象".split()):

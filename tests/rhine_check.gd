@@ -19,6 +19,7 @@ const PAIR_PIN := {
 func pair(left: int,right: int,reserve: bool = false):
 	var g = Model.new(1222)
 	g.factions = [1,int(right >= 7)]
+	g.gold = [1000, 1000]
 	g.phase = "deploy"
 	g.tiers = [3,3]
 	g.cfg.command_points = 4
@@ -47,7 +48,14 @@ func openings():
 		check(g.choose_opening(i) and g.gold[0] == [260,280,245][i],"Rhine preset %d" % i)
 		check(g.buy(0,1,Vector2i.ZERO) != "" and not g.unlocked(1,3),"no cross-faction purchases")
 		if i == 0:
-			check(g.upgrade(0) and g.buy(0,12,Vector2i(12,6)) == "" and g.gold[0] == 0,"first round mounted shooter")
+			var opening_gold: int = g.gold[0]
+			var player_tech: int = g.upgrade_cost(0)
+			check(g.upgrade(0) and g.gold[0] == opening_gold - player_tech,"first round mobilization payment")
+			var shooter_price: int = g.price(0,12)
+			var remaining: int = g.gold[0]
+			check(remaining < shooter_price and g.buy(0,12,Vector2i(12,6)) != "" and g.gold[0] == remaining,"mounted shooter waits for sufficient gold")
+			g.gold[0] = shooter_price
+			check(g.buy(0,12,Vector2i(12,6)) == "" and g.gold[0] == 0,"mounted shooter purchase at full price")
 		var tech_cost := g.upgrade_cost(1)
 		g.start()
 		var spent = tech_cost if g.tiers[1] == 2 else 0

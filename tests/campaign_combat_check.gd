@@ -18,6 +18,7 @@ func duel(attacker:int,defender:int,faction:int=0,right_faction:int=-1):
 		g.factions[1] = right_faction
 	g.phase = "deploy"
 	g.tiers = [3,3]
+	g.gold = [int(g.unit(attacker).cost), int(g.unit(defender).cost)]
 	g.buy(0,attacker,Vector2i(12,6))
 	g.buy(1,defender,Vector2i(2,6))
 	g.start()
@@ -107,8 +108,8 @@ func charge_axis_tests():
 			"trample keeps waypoints and respects corridor " + reason)
 		if reason == "bend": check(c.axis == Vector2.RIGHT,"no assisted turn around a wall")
 
-# Real paid orders, both deployment sides. The late elephant case used to
-# finish the battle before reaching the waypoint, even with four survivors.
+# Keep the target alive through all three simultaneous elephant impacts so
+# the route test observes the waypoint before the battle ends.
 func trample_route_tests():
 	for kind in [22,87]:
 		for side in 2:
@@ -119,6 +120,8 @@ func trample_route_tests():
 				game.phase = "deploy"
 				game.tiers = [3,3]
 				game.gold = [3000,3000]
+				if kind == 87:
+					game.unit(1).hp *= 2.0
 				for team in 2:
 					var unit: int = kind if side == team else 1
 					for f in game.cfg.factions.size():
@@ -140,7 +143,8 @@ func trample_route_tests():
 					if game.phase != "battle": break
 					game.step()
 					if c.center.distance_to(point) <= game.sim.ARRIVAL: reached = true
-					if step == 59: check(game.sim.charges == 2, "both front riders hit %s/%s/%s" % [kind,side,row])
+					if step == 59:
+						check(game.sim.charges == int(game.unit(kind).files), "full front rank hits %s/%s/%s" % [kind,side,row])
 				check(reached,"original waypoint reached %s/%s/%s" % [kind,side,row])
 
 func contact_tests():
@@ -150,7 +154,7 @@ func contact_tests():
 	check(is_equal_approx(damage(1,Vector2.LEFT,true)[0]/base,1.5) and is_equal_approx(rear[0]/base,2.0) and rear[2]==0,"front and rear charges consumed once")
 	var brace = damage(2,Vector2.LEFT,true,true)
 	var counter = Model.new(0).unit(2).power*3
-	check(is_equal_approx(brace[0],base) and brace[1]==counter,"brace cancels frontal charge and reacts")
+	check(is_equal_approx(brace[0],base) and is_equal_approx(brace[1],counter),"brace cancels frontal charge and reacts")
 	var interrupted = duel(60,2,7)
 	interrupted.live[0].run_up = interrupted.RUN_UP
 	interrupted.army[1].braced = true
@@ -289,6 +293,16 @@ func projectile_tests():
 			sim._resolve_missiles()
 			sim.tick += 1
 		check(sim.friendly_hits == 1 and is_equal_approx(sim.pending[friend.id], shot.power * 0.5), "half friendly fire " + str(kind))
+		check(sim.friendly_hit_ticks.keys() == [friend.unit], "friendly impact marks only recipient " + str(kind))
+		var first_warning: int = sim.friendly_hit_ticks[friend.unit]
+		sim._impact(shot, friend, shot.power)
+		check(sim.friendly_hit_ticks[friend.unit] == first_warning, "volley shares one warning " + str(kind))
+		sim.tick = first_warning + 3 * sim.hz - 1
+		sim._impact(shot, friend, shot.power)
+		check(sim.friendly_hit_ticks[friend.unit] == first_warning, "warning cooldown lasts three seconds " + str(kind))
+		sim.tick += 1
+		sim._impact(shot, friend, shot.power)
+		check(sim.friendly_hit_ticks[friend.unit] == sim.tick, "later friendly impact renews warning " + str(kind))
 		if kind==6: check(sim.pending[target.id]>0,"splash hits both sides")
 		elif kind==5: check(sim.pending[target.id]==0,"no damage through first body")
 

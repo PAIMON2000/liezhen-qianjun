@@ -10,6 +10,7 @@ const PolicyRules = preload("res://src/policy_combat.gd")
 const Economy = preload("res://src/policy_economy.gd")
 const PolicyBook = preload("res://src/policy_book.gd")
 const Counters = preload("res://src/unit_counters.gd")
+const UnitBehavior = preload("res://src/unit_behavior.gd")
 const AT = preload("res://src/ui_a_theme.gd")
 const CODE_KINDS = ["被动", "奇观", "经济", "战术"]
 const COUNTERPART = {
@@ -25,9 +26,9 @@ const COMPARE_INK := Color(129/255.0, 205/255.0, 255/255.0, 0.86)
 const LABELS = ["单体生命","单次攻击","攻击间隔","攻击距离","移动速度","全队生命","部署占格","士气恢复","护甲","基础组织","重量"]
 const SPECIAL_SKILLS = {
 	"saint": ["金泉旗", "距旗手 180 以内的友军", "受到的伤害降低 15%。", "守护范围随旗手移动。", "旗手自身不享受这项减伤。"],
-	"elephant": ["战象冲锋", "生命和攻击为披甲战象的 {elephant} 倍。", "快速移动时冲击半径 {trample_radius} 内的敌军。", "冲击伤害为基础攻击的 {trample_fraction}。", "同一目标每 {trample_seconds} 秒最多受一次冲击。"],
-	"shadow": ["幻影卫士", "复制距标记最近的一队友军。", "分身的生命和攻击各为原队的 {shadow}。", "分身保留原兵种的战斗方式。", "可与原队分开指挥。"],
-	"mirage": ["海市蜃楼", "开战时生成三队幻象吸引敌军。", "幻象自动行动，不能攻击。", "任一成员受伤，整队立即消散。", "未受伤的幻象也会在 4 秒后消散。"]
+	"elephant": ["战象冲锋", "生命为披甲战象的 {elephant} 倍，攻击为 {elephant_power} 倍。", "快速移动时冲击半径 {trample_radius} 内的敌军。", "冲击伤害为基础攻击的 {trample_fraction}。", "同一目标每 {trample_seconds} 秒最多受一次冲击。"],
+	"shadow": ["幻影卫士", "复制距标记最近的一队友军。", "此来源单体生命 {shadow}、攻击 {shadow_power}。", "分身保留原兵种的战斗方式。", "可与原队分开指挥。"],
+	"mirage": ["海市蜃楼", "开战时生成三队幻象吸引敌军。", "此来源单体生命 {mirage_hp}，不能攻击。", "各自承伤，生命耗尽时单独消散。", "{mirage_seconds} 秒后剩余幻象消散。"]
 }
 const SITE_ORDER = ["victoria", "rhine", "north_sea", "zhendan", "pharaoh", "jade", "crowns", "holy_see"]
 const SITE_DETAILS = {
@@ -61,6 +62,7 @@ var match_sides = []
 var special_units := {}
 var _skill_rules: Dictionary
 var _special_rules: Dictionary
+var _behavior_profiles: Dictionary
 var _preview := Pixels.Frames.Preview.new()
 var body_scale := 1.0
 
@@ -95,6 +97,7 @@ func country(kind: int) -> int:
 func _load_rosters(model):
 	_skill_rules = model.cfg.skill_rules
 	_special_rules = model.cfg.special_units
+	_behavior_profiles = model.cfg.behavior_profiles
 	match_sides.clear()
 	special_units.clear()
 	extras.clear()
@@ -359,6 +362,10 @@ func pct(value: float) -> String:
 # Format authored descriptions from the same numbers used by the simulation.
 func _skill_values(u: Dictionary) -> Dictionary:
 	var trample: Dictionary = _skill_rules.trample
+	var mirage: Dictionary = _special_rules.mirage
+	var shadow: Dictionary = _special_rules.shadow
+	var mirage_profile: Dictionary = mirage.get("source_overrides", {}).get(u.id, {})
+	var shadow_profile: Dictionary = shadow.get("source_overrides", {}).get(u.id, {})
 	var values := {
 		"counter": number(u.power * Combat.COUNTER_MULTIPLIER),
 		"opening": number(_skill_rules.iaido.multiplier),
@@ -369,8 +376,14 @@ func _skill_values(u: Dictionary) -> Dictionary:
 		"trample_fraction": pct(trample.fraction),
 		"trample_seconds": number(trample.cooldown_seconds),
 		"stealth_seconds": number(_skill_rules.stealth.seconds),
+		"mirage_seconds": str(int(mirage_profile.get("duration_seconds", mirage.get("duration_seconds", PolicyRules.MIRAGE_SECONDS)))),
+		"mirage_hp": pct(mirage_profile.get("scale", {}).get("hp", mirage.get("scale", {}).get("hp", 1.0))),
+		"mirage_cover": pct(mirage_profile.get("cover", 0.0)),
+		"mirage_radius": number(mirage_profile.get("cover_radius", PolicyRules.AURA)),
 		"elephant": number(_special_rules.elephant.scale.hp),
-		"shadow": pct(_special_rules.shadow.scale.hp)
+		"elephant_power": number(_special_rules.elephant.scale.power),
+		"shadow": pct(shadow_profile.get("scale", {}).get("hp", shadow.scale.hp)),
+		"shadow_power": pct(shadow_profile.get("scale", {}).get("power", shadow.scale.power))
 	}
 	for field in ["power", "cleave", "splash", "burst", "volley", "ammo"]:
 		if u.has(field): values[field] = number(u[field])
@@ -382,6 +395,9 @@ func skills(u: Dictionary) -> Array:
 	var lines: Array
 	if u.has("special"):
 		lines = SPECIAL_SKILLS[u.special].duplicate()
+		if u.special == "mirage" and _special_rules.mirage.get("source_overrides", {}).get(u.id, {}).get("cover", 0.0) > 0.0:
+			lines[3] = "替 {mirage_radius} 内友军承伤 {mirage_cover}。"
+			lines[4] = "生命耗尽或 {mirage_seconds} 秒后消散。"
 	else:
 		lines = _mechanics(u)
 		var config: Dictionary = u.get("book", {})
@@ -394,6 +410,12 @@ func skills(u: Dictionary) -> Array:
 		if "{" in lines[i]:
 			if values.is_empty(): values = _skill_values(u)
 			lines[i] = lines[i].format(values)
+	# Keep the rule visible even when a unit has its own authored skill lines.
+	var behavior: String = _behavior_profiles.get(u.get("type", u.id), {}).get("behavior", "")
+	if behavior == "cannon":
+		lines[0] += " · 落点全额友伤"
+	elif UnitBehavior.ranged(behavior) or behavior == "thrower":
+		lines[0] += " · 友伤减半"
 	return lines
 
 func _mechanics(u: Dictionary) -> Array:
@@ -444,8 +466,8 @@ func _mechanics(u: Dictionary) -> Array:
 			return ["定点抛射","锁定地面，不预判移动目标。","落地波及半径 %d 内的敌我双方。" % u.splash,
 				"中心伤害最高，向边缘衰减。","弹道慢，适合打击密集阵形。"]
 		"cannon":
-			return ["直线轰击","直线快照有散布，不追踪移动目标。","炮弹穿过友军，命中敌兵或建筑即爆炸。",
-				"只伤害首个命中目标，无视盾牌格挡。","民房石墙仍可挡住炮弹。"]
+			return ["直线轰击","直线快照射击，穿过友军无伤。","撞敌兵、建筑、墙或到终点即爆炸。",
+				"爆点半径 %s 内敌我全额伤害。" % number(Combat.CANNON_IMPACT_RADIUS),"炮击无视盾牌格挡。"]
 	return [u.name,u.get("role",""),"","",""]
 
 func _emblem(g,title: String,at: Vector2,extent: float,enabled = true):
@@ -459,7 +481,7 @@ func _emblem(g,title: String,at: Vector2,extent: float,enabled = true):
 func portrait(g, kind: int, at: Vector2, extent: float, away := false, slot := -1, special := ""):
 	var pose := preview_pose(slot)
 	if special in ["saint", "elephant"]:
-		Actors.draw(g, special, at, extent, false, away, Color.WHITE, pose)
+		Actors.draw(g, special, at, Actors.extent_for(special, extent), false, away, Color.WHITE, pose)
 		return
 	var nation = country(kind)
 	var region = Pixels.portrait_region(kind,nation)
@@ -470,8 +492,11 @@ func portrait(g, kind: int, at: Vector2, extent: float, away := false, slot := -
 	if special == "mirage" and pose >= Pixels.Frames.READY and pose < Pixels.Frames.IDLE:
 		pose -= Pixels.Frames.READY
 	var cell = Pixels.Frames.region(Pixels.unit_row(kind, nation), pose, false, 32)
-	var size = Vector2.ONE * extent * 2
-	g.draw_texture_rect_region(g.pixels.animation(nation, away), Rect2((at - size / 2).round(), size), Rect2(cell), Actors.tint_for(special))
+	var density: float = g.scale.x
+	var pixels := Pixels.frame_pixels(extent, density)
+	var corner := (at * density - Vector2.ONE * pixels).round() / density
+	var size := Vector2.ONE * 2.0 * pixels / density
+	g.draw_texture_rect_region(g.pixels.animation(nation, away), Rect2(corner, size), Rect2(cell), Actors.tint_for(special))
 
 func _tile(g, key: String, box: Rect2, tint: Color, selected: bool, enabled = true, edge := Color.TRANSPARENT):
 	# Draw and register the same fixed cell, even when its label or contents change.
@@ -551,7 +576,13 @@ func _site_portrait(g, key: String, area: Rect2, _side: int, away := false) -> v
 	var origin := Vector2(area.get_center().x - size.x * 0.5, area.end.y - size.y)
 	g.draw_texture_rect_region(texture, Rect2(origin.round(), size.round()), bounds)
 
-func _grounded_portrait(g, kind: int, area: Rect2, away: bool, special: String) -> void:
+func comparison_extent(area_size: Vector2) -> float:
+	# Fit the shared visible envelope, including the giant actor, once for
+	# both comparison slots. The transparent margins need no extra space.
+	var envelope := Vector2(62, 56) * Actors.GIANT_SCALE
+	return maxf(1.0, minf(area_size.x / envelope.x, area_size.y / envelope.y) * 32.0)
+
+func _grounded_portrait(g, kind: int, area: Rect2, away: bool, special: String, extent: float, slot := -1) -> void:
 	# All entries in a comparison panel share a fixed ground line. Reserve
 	# room for the full banner and the elephant's raised trunk across poses.
 	var foot: int = Pixels.foot_y(kind)
@@ -559,9 +590,9 @@ func _grounded_portrait(g, kind: int, area: Rect2, away: bool, special: String) 
 		foot = 46
 	elif special == "elephant":
 		foot = 55
-	var extent := minf(area.size.x * 0.5, area.size.y * 32.0 / foot)
-	var at := Vector2(area.get_center().x, area.end.y - (foot - 32) * extent / 32.0)
-	portrait(g, kind, at, extent, away, -1, special)
+	var drawn_extent := Actors.extent_for(special, extent)
+	var at := Vector2(area.get_center().x, area.end.y - (foot - 32) * drawn_extent / 32.0)
+	portrait(g, kind, at, extent, away, slot, special)
 
 func _draw_roster(g, area: Rect2):
 	if AT.mist(g): AT.Art.veil(g,area,0.85)
@@ -573,6 +604,13 @@ func _draw_roster(g, area: Rect2):
 	var paged = recruits.size() > PAGE_SIZE + 1
 	var first = page * PAGE_SIZE
 	var step = (grid_area.size + Vector2(4, 4) - Vector2(0, 48 if paged else 0)) / Vector2(2, 4)
+	# A faction without a policy strip has taller slots, but uses the same
+	# unit scale as a faction that has that strip.
+	var shared_pager: bool = rosters.any(func(roster): return roster.size() > PAGE_SIZE + 1)
+	var shared_height: float = (area.size.y - strip_h - (48 if shared_pager else 0)) / 4.0 - 4.0
+	# The native preview poses have at most 62×56 visible pixels. A shared
+	# 64×58 envelope leaves clearance while making the whole roster larger.
+	var roster_extent := maxf(1.0, minf((step.x - 12) / 64.0, (shared_height - 18) / 58.0) * 32.0) * body_scale
 	for i in mini(PAGE_SIZE if paged else PAGE_SIZE + 1, recruits.size() - first):
 		var kind = recruits[first + i]
 		var u = g.game.unit(kind)
@@ -580,9 +618,8 @@ func _draw_roster(g, area: Rect2):
 		var focus = pair[active] == kind and not special_units.has(active)
 		var other = not focus and pair[1 - active] == kind and not special_units.has(1 - active)
 		_tile(g, "book_pick_%d" % kind, tile, COMPARE_INK if other else (g.GOLD if focus else inks[faction]), focus, true, COMPARE_EDGE if other else Color.TRANSPARENT)
-		var center = tile.get_center()
-		var extent = minf(tile.size.x * 0.51, (tile.size.y - 26) * 0.8) * body_scale
-		portrait(g, kind, center - Vector2(3, 9), extent, false, -1 if focus else i)
+		var portrait_area := Rect2(tile.position + Vector2(2, 2), tile.size - Vector2(8, 20))
+		_grounded_portrait(g, kind, portrait_area, false, "", roster_extent, -1 if focus else i)
 		# Pixel marks show tech level without reducing the tap target or name width.
 		for rank in int(u.tier):
 			g.draw_rect(Rect2(tile.position + Vector2(7 + rank * 4, 8), Vector2(2, 6)), g.GOLD)
@@ -612,7 +649,7 @@ func _draw_roster(g, area: Rect2):
 			if item.type == "site":
 				_site_portrait(g, item.stats.site_key, icon_box, 1 if other else 0, false)
 			else:
-				_grounded_portrait(g, item.kind, icon_box, false, str(item.stats.get("special", "")))
+				_grounded_portrait(g, item.kind, icon_box, false, str(item.stats.get("special", "")), comparison_extent(icon_box.size))
 			var label_x := icon_box.end.x + 5.0
 			g.renderer.text(g, label_x, box.position.y + 25, box.end.x - label_x - 6.0, "国策 · " + str(item.name), _font_size(12), g.GOLD if focus else g.WHITE, null, HORIZONTAL_ALIGNMENT_LEFT)
 
@@ -644,13 +681,13 @@ func _draw_unit(g, side: int, header: Rect2, detail: Rect2):
 		away = seat == 1 and g.game.factions[0] == g.game.factions[1]
 		color = g.pixels.inks[seat]
 	_tile(g, "book_side_%d" % side, header, color, active == side, true, Color.TRANSPARENT if active == side else COMPARE_EDGE)
-	var offset = mini(94, floori(header.size.x * 0.34))
+	var offset = mini(94, floori(header.size.x * (0.40 if site_key == "" else 0.34)))
 	var center = header.get_center().y
 	var portrait_area := Rect2(header.position + Vector2(4, 5), Vector2(offset - 8, header.size.y - 10))
 	if site_key != "":
 		_site_portrait(g, site_key, portrait_area, side, away)
 	else:
-		_grounded_portrait(g, kind, portrait_area, away, special)
+		_grounded_portrait(g, kind, portrait_area, away, special, comparison_extent(portrait_area.size))
 	var x = header.position.x + offset
 	var w = header.size.x - offset - 6
 	var row = roundf(header.size.y * 0.29)
@@ -932,19 +969,25 @@ func draw(g):
 	var top = body.position.y + header_height + 4
 	_draw_stats(g, Rect2(start, top, span, detail_y - top - 4))
 
-func _draw_rules(g, area: Rect2):
-	var rows = [
+func rule_rows(model) -> Array:
+	return [
 		["如何读表", "绿色数字表示占优，差值以另一侧为基准。攻击间隔越短越快。", "移速每 16 为每秒 1 格；生命与攻击按单兵或单台计算。"],
 		["密阵与疏阵", "布阵选中新军后，点右侧「阵型」切换。疏阵间距翻倍，单体生命降为 80%。", "横纵旋转改变参战与承伤顺序；疏阵占格更大，适合降低溅射收益。"],
-		["伤害与装填", "基础伤害随机浮动 ±13%%。攻击间隔按每秒 %d 帧取整，再浮动最多 2 帧。" % g.game.HZ, "间隔栏的「弹」为每人满弹数；打空后进入减射（伤害减半、开火间隔翻倍），不再切近战。"],
-		["固定护甲", "重装单位标有护甲数值，每次命中先减去该数值。", "固定减伤后至少保留 1 点伤害；盾牌方向减伤另行计算。"],
+		["伤害与装填", "基础伤害随机浮动 ±13%%。攻击间隔按每秒 %d 帧取整，再浮动最多 2 帧。" % model.HZ, "间隔栏的「弹」为每人满弹数；打空后进入减射（伤害减半、开火间隔翻倍），不再切近战。"],
+		["护甲与盾牌", "护甲从命中伤害中减去固定数值（最低 1 点）；盾牌按方向减伤。", "格挡免伤；直射格挡率为普通箭的 %s，投石和火炮无视格挡。" % pct(Combat.DIRECT_BLOCK)],
+		["友方伤害", "普通远程攻击（含投掷）误伤友军时，结算伤害减半（%s）。" % pct(Combat.FRIENDLY_DAMAGE_SCALE), "火炮穿过友军无伤，爆点半径 %s 内友伤全额。" % number(Combat.CANNON_IMPACT_RADIUS)],
 		["远程撤离", "除骑射部队外，远程军团阵心 %d 内有敌人时停射撤离，最多 %d 秒。" % [Combat.DANGER, Combat.EVADE_SECONDS], "追上后转近战（攻击力 %d），可花 1 格体力拖到空地驻守，安全 %d 秒后恢复远程。" % [Combat.FALLBACK_POWER, Combat.RANGED_RECOVERY_SECONDS]],
-		["盾牌防护", "格挡成功可免受本次箭伤。弩兵、投矛猎手和黑甲骑士等直射，", "格挡概率仅为普通箭的 %s。投石车和火炮均无视格挡。" % pct(Combat.DIRECT_BLOCK)],
-		["溃退重整", "首降满编 %s 溃退：前 %d 秒受保护，不可被攻击。" % [pct(BattleRules.new(g.game, []).cfg.break_fraction), Combat.ROUT_PROTECT_SECONDS], "随后可被追击且不还手，按士气恢复速度回满归队，仅一次。"]
+		["溃退重整", "首降满编 %s 溃退：前 %d 秒受保护，不可被攻击。" % [pct(BattleRules.new(model, []).cfg.break_fraction), Combat.ROUT_PROTECT_SECONDS], "随后可被追击且不还手，按士气恢复速度回满归队，仅一次。"]
 	]
+
+func _draw_rules(g, area: Rect2):
+	var rows = rule_rows(g.game)
 	var step = (area.size.y + 4) / rows.size()
 	var rail = roundf(area.size.x * 0.195)
 	var size = _font_size(13 if area.size.x < 700 else 14)
+	var line_step := minf(20.0 * body_scale, (step - 4.0) * 0.5)
+	var pixel_size := maxi(1, roundi(size * g.scale.x))
+	var baseline_offset: float = (g.font.get_ascent(pixel_size) - g.font.get_descent(pixel_size)) / (2.0 * g.scale.x)
 	for i in rows.size():
 		var box = Rect2(area.position + Vector2(0, i * step), Vector2(area.size.x, step - 4))
 		AT.chamfer(g, box, 5.0, Color(5/255.0, 15/255.0, 25/255.0, 0.82), AT.BUTTON_BORDER, AT.BUTTON_HIGHLIGHT)
@@ -952,4 +995,4 @@ func _draw_rules(g, area: Rect2):
 		g.draw_rect(Rect2(box.position + Vector2(5, 5), Vector2(rail - 7, box.size.y - 10)), Color(g.BG, 0.22))
 		g._text(box.position.x, center + 5, rail, rows[i][0], _font_size(15), g.GOLD)
 		for j in 2:
-			g._text(box.position.x + rail + 4, center - 5 + j * 20 * body_scale, box.size.x - rail - 12, rows[i][j + 1], size, g.WHITE)
+			g._text(box.position.x + rail + 4, center + baseline_offset + (j - 0.5) * line_step, box.size.x - rail - 12, rows[i][j + 1], size, g.WHITE)

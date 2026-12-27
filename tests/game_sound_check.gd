@@ -71,6 +71,8 @@ func _run() -> void:
 	count = sound.effect_serial
 	g._command("opening_0")
 	_check(sound.effect_serial == count + 1 and sound._voices.back().stream == sound._effects.recruit, "one recruit cue")
+	# Keep the audio fixture funded after the approved mobilization price change.
+	g.game.gold[0] = maxi(g.game.gold[0], g.game.upgrade_cost(0) + g.game.price(0, 12))
 	var budget = g.game.gold[0] - g.game.upgrade_cost(0)
 	g._command("upgrade")
 	g._command("confirm_upgrade")
@@ -83,7 +85,7 @@ func _run() -> void:
 	g._command("book")
 	g._command("book_close")
 	_check(placement != g.NO_CELL and g.preview == placement and g.game.gold[0] == budget, "book preserves preview")
-	var price = g.game.unit(12).cost
+	var price = g.game.price(0, 12)
 	count = sound.effect_serial
 	g._command("buy")
 	_check(g.game.gold[0] == budget - price and sound.effect_serial == count + 1 and sound._voices.back().stream == sound._effects.recruit, "purchase cue")

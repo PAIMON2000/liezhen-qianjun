@@ -1,4 +1,4 @@
-﻿path,sha256,license,source,credit
+path,sha256,license,source,credit
 src/motion/00_home.png,4b25887e16737ae93110abd28a5d41517981a1ab41b435c1927be4bbf294debe,CC BY 4.0,阵营动作烘焙,Link-稚子工作室
 src/motion/00_away.png,ad17d1a47203516f99dcd3feafb5e94cc64f0483c194a02cf0dfd72688171241,CC BY 4.0,阵营动作烘焙,Link-稚子工作室
 src/motion/01_home.png,97dbfff1794c6f455a884b832c506f57cb73ad3b4e991b70a19f73afe573f288,CC BY 4.0,阵营动作烘焙,Link-稚子工作室
@@ -55,9 +55,10 @@ skins/autumn/scenery.png,c7a9704d5487da0a2214b1f0eb747d315dc38ab6d3f61c9b915836b
 skins/harvest/scenery.png,09de5fa8e9993d475f472005a7f188599bc4789641dbe7aad883864328e506fd,CC BY 4.0,环境分层与合成,Link-稚子工作室
 skins/wildlife/sheep_motion.png,4693a4fc0c014862cbd86b64b2067667672ae9018abab259b4268669aa9375cc,CC BY 4.0,环境分层与合成,Link-稚子工作室
 src/battle_fx.png,6da6ff4a03eb53e748fb02cf0c5b67ca5825e206d693235adc69b2f2554bb0d7,CC BY 4.0,战斗界面与表现,Link-稚子工作室
+src/damage_ring.png,e077daf070482b51307c912b40b969312ad09890b878777547c98c672c04c40b,CC BY 4.0,原生像素伤害圆环；手工绘制与可复现导出,Link-稚子工作室
 src/unit_marks.png,1e441de605511389d15fba242c15712a4cde4e6009c95079f7b23e29d42d07ac,CC BY 4.0,战斗界面与表现,Link-稚子工作室
 src/round_gold.png,3d0f324150ce25b5ce70254765e3e69037db29a182a169eea50b8d1cfa167854,CC BY 4.0,原版回合题字（保留来源凭证）,Link-稚子工作室
-src/mist_symbols.png,c90b208d02b6a9b2d31dc7a7c7b4e5b19b718fef3addae2e72afd0eb3432afa2,CC BY 4.0,战斗界面与表现,Link-稚子工作室
+src/mist_symbols.png,670195c9caa211623d61d5997e4b56dca96a0ddc204d62b010e01e60b99ef510,CC BY 4.0,原生像素命令图标及标记两态,Link-稚子工作室
 src/policy_pixels/cards.png,5cf02a03b9ec28677e626a736fdd134d79e8b88d3cc01a35a5280a558890a755,CC BY 4.0,国策图集编排,Link-稚子工作室
 src/policy_pixels/walls.png,35e226a78734cce48c40dbcb82c3ad10e15aaa7d16a47418906a14e4480d76c0,CC BY 4.0,国策图集编排,Link-稚子工作室
 src/policy_pixels/sites.png,aa2947e8759dc49e5dacd116c30a29a302dd74295c413a011ca0b02acc0275bb,CC BY 4.0,国策图集编排,Link-稚子工作室
@@ -78,7 +79,7 @@ skins/ui_factions/frost_cloth.png,1013b6a342f771facedeeded7c9429f72bca1a6aed81a9
 skins/ui_factions/jade.png,c286187d8759add1aa433ca2aece67ce3cce3c8b10c8e691ccd30b0b1ee0cf45,CC BY 4.0,界面与纹章,Link-稚子工作室
 skins/ui_factions/jade_cloth.png,afed0014d7708f69b45aa81cfecfe66dc24aecc47772b53cb61f39e3b4cf3494,CC BY 4.0,界面与纹章,Link-稚子工作室
 skins/faction_standards.png,cd1aee2750398430b18172210777d451925e3aa7f8c5e7dcb467b18ee113830a,CC BY 4.0,界面与纹章,Link-稚子工作室
-skins/game_icon.png,e77cd8ffa88bf80c6707e7ce55c80f6eb9862e7d3532fb30d9c63e90c5af5f73,CC BY 4.0,品牌图形（不授予商标权或官方身份）,Link-稚子工作室
+skins/game_icon.png,f67de606da74f6321083b921bc3d1d88f29d5132e156021c818426ccf8a6e1de,CC BY 4.0,品牌图形（不授予商标权或官方身份）；栅格化字带，不含字体文件,Link-稚子工作室
 skins/boot_logo.png,4f9de77b0c549735893588e04a2e8a36f5fd89439a9700b1c4b353f188172b1c,CC BY 4.0,品牌图形（不授予商标权或官方身份）,Link-稚子工作室
 skins/wordmark.png,5695d6603afb3ef0e5dd33e17e56facd33faa7655825afe7745936a5ee6a88d8,CC BY 4.0,品牌图形（不授予商标权或官方身份）,Link-稚子工作室
 skins/studio_mark.svg,38de126f5539ff1406388c6d6f081eb84d6a32575e7bac30e88bb32852851bf0,CC BY 4.0,品牌图形（不授予商标权或官方身份）,Link-稚子工作室
@@ -121,4 +122,4 @@ audio/effects/vanish.wav,c321007c35b1e9d9718ce83c1c424ffffb9aaa716095d139af2276b
 audio/effects/victory.wav,4baa0f4b250c415fd5f9fe4aed3fe6256a7a038acf5f23bffab98604abd5c66f,CC BY 4.0,tools/audio/effects.py,Link-稚子工作室
 audio/effects/volley.wav,fcfa6dc621cad6dee3853b577171aea1a44e6d60ed577256b4be74c57e14be3a,CC BY 4.0,tools/audio/effects.py,Link-稚子工作室
 audio/effects/wind.wav,faa5e65fa8d655518eaa4c01947c90518e5b241338ad9264bef78039fef06901,CC BY 4.0,tools/audio/effects.py,Link-稚子工作室
-tools/web/vendor/mobile.ttf,188549e1954a16bfd497866dd170706d7ea64259a93ead6a65860d51def4f159,OFL-1.1,Noto Sans SC 子集,tools/web/vendor/FONT-LICENSE.txt
+tools/web/vendor/mobile.ttf,06ce89776334ff0ba738159c3329e9bcb60b56442d125ce8e00767dd3876f062,OFL-1.1,Noto Sans SC 子集,tools/web/vendor/FONT-LICENSE.txt
