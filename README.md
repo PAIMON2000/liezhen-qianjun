@@ -12,7 +12,7 @@
 
 游戏源码基于 **v0.1.1**，包含 16 个阵营、128 个兵种、遭遇战、烬环海战役、地图编辑器与联机对战代码。
 
-[素材清单](docs/assets.csv) · [署名指南](LICENSE-ASSETS.md) · [18 项开发 Skill](.agents/skills/) · [公开版审查说明](docs/AUDIT.md)
+[素材清单](docs/assets.csv) · [署名指南](LICENSE-ASSETS.md) · [18 项开发 Skill](.agents/skills/) · [公开版审查说明](docs/AUDIT.md) · [开发时间线](docs/开发时间线.md)
 
 ## 如何实际搭建一个 AI 游戏工作室
 
