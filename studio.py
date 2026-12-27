@@ -1,0 +1,249 @@
+"""Shared local job book. Use from a trusted, single-project workspace."""
+import argparse
+import json
+import re
+import sqlite3
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+SKILLS = Path(__file__).resolve().parent / ".agents/skills"
+DEFAULT_ORG = SKILLS / "studio-organization/templates/organization.json"
+DEMO_TASK = SKILLS / "multi-ai-collab/templates/task.md"
+STATE = Path(".studio")
+DB = STATE / "jobs.sqlite"
+SCHEMA = [
+    "CREATE TABLE assignment (task TEXT, session TEXT, kind TEXT)",
+    "CREATE TABLE team (id TEXT PRIMARY KEY, name TEXT, parent TEXT, job TEXT)",
+    """CREATE TABLE task (
+        id TEXT PRIMARY KEY, lead TEXT, owner TEXT, reviewer TEXT,
+        scope TEXT, brief TEXT, status TEXT, rev INTEGER, session TEXT,
+        author TEXT, result TEXT, feedback TEXT)""",
+    "CREATE UNIQUE INDEX writer ON task(scope) WHERE status != 'accepted'",
+    """CREATE TABLE event (
+        seq INTEGER PRIMARY KEY, time TEXT, task TEXT, rev INTEGER,
+        actor TEXT, action TEXT, recipient TEXT, body TEXT)"""
+]
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def identifier(value):
+    require(isinstance(value, str) and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}", value),
+            "请使用以字母开头的短代号")
+    return value
+
+
+def content(value):
+    require(isinstance(value, str) and value.strip() and len(value) <= 24000,
+            "内容须为 1 至 24000 字符")
+    return value.strip()
+
+
+def read_text(path):
+    return content(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def org(path):
+    def unique(pairs):
+        require(len(dict(pairs)) == len(pairs), "组织配置有重复字段")
+        return dict(pairs)
+
+    team = json.loads(read_text(path), object_pairs_hook=unique)
+    require(isinstance(team, dict) and team, "组织配置应为岗位表")
+    for key, role in team.items():
+        identifier(key)
+        require(isinstance(role, dict) and set(role) == {"name", "parent", "job"}, "岗位字段错误")
+        content(role["name"])
+        content(role["job"])
+        require(role["parent"] is None or identifier(role["parent"]) in team, "找不到上级")
+    require(sum(r["parent"] is None for r in team.values()) == 1, "需要一位最终决策者")
+    for key in team:
+        seen = set()
+        while key:
+            require(key not in seen, "岗位隶属存在循环")
+            seen.add(key)
+            key = team[key]["parent"]
+    return team
+
+
+def connect(create=False):
+    if create:
+        STATE.mkdir(exist_ok=True)
+    else:
+        require(DB.is_file(), "请先在工作目录运行 init")
+    db = sqlite3.connect(DB, timeout=10)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def initialize(db, path):
+    team = org(path)
+    for sql in SCHEMA:
+        db.execute(sql)
+    for key, row in team.items():
+        db.execute("INSERT INTO team VALUES(?,?,?,?)", (key, row["name"], row["parent"], row["job"]))
+    return {"roles": list(team)}
+
+
+def event(db, key, rev, actor, action, recipient, body):
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    db.execute("INSERT INTO event VALUES(NULL,?,?,?,?,?,?,?)",
+               (now, key, rev, actor, action, recipient, content(body)))
+
+
+def task(db, key):
+    row = db.execute("SELECT * FROM task WHERE id=?", (key,)).fetchone()
+    require(row, "任务不存在")
+    return dict(row)
+
+
+def snapshot(db):
+    return {table: [dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY rowid")]
+            for table in ("team", "task", "event")}
+
+
+def create_task(db, a):
+    require(a.id == a.id.lower(), "任务编号请用小写，避免不同文件系统下重名")
+    roles = {r["id"]: r["parent"] for r in db.execute("SELECT * FROM team")}
+    require(a.owner in roles and roles[a.owner], "制作岗位需要组长")
+    lead = roles[a.owner]
+    require(a.reviewer in roles and a.reviewer not in (a.owner, lead), "复核岗位必须独立")
+    brief = read_text(a.file)
+    db.execute("INSERT INTO task VALUES(?,?,?,?,?,?,'queued',1,NULL,NULL,'','')",
+               (a.id, lead, a.owner, a.reviewer, a.scope, brief))
+    event(db, a.id, 1, lead, "dispatch", a.owner, brief)
+    return task(db, a.id)
+
+
+def transition(db, a):
+    row = task(db, a.id)
+    require(a.rev == row["rev"], "版本已变，先 show 查看最新任务")
+    status = row["status"]
+    require(status != "accepted", "任务已验收")
+    active = row["reviewer"] if status in ("review", "checking") else row["owner"]
+    recipient = active
+    session = row["session"]
+    actor = a.session
+    author = row["author"]
+    result, feedback = row["result"], row["feedback"]
+    action = a.command
+    if action == "claim":
+        require(a.role == active and status in ("queued", "review"), "岗位不匹配或已被领取")
+        if status == "review":
+            require(actor != author, "制作会话不能自审")
+        session = actor
+        status = "working" if status == "queued" else "checking"
+        body = active
+        recipient = row["lead"]
+    elif action == "handoff":
+        require(session == actor and a.next != actor, "只有当前执行会话能移交给新会话")
+        require(status != "checking" or a.next != author, "不能移交给制作会话")
+        body = read_text(a.file)
+        session = a.next
+        recipient = active
+        body = "接手会话 " + session + "\n" + body
+    elif action == "requeue":
+        require(actor == row["lead"] and session, "请由组长核实在途工作后收回")
+        body = "收回 " + session + "：" + content(a.reason)
+        session = None
+        status = "queued" if status == "working" else "review"
+    else:
+        require(actor == session, "会话已失效或未领取")
+        body = read_text(a.file)
+        if action == "deliver":
+            require(status == "working", "当前不能交稿")
+            author, result, status = actor, body, "review"
+            recipient = row["reviewer"]
+        else:
+            require(status == "checking" and actor != author, "需要独立复核")
+            feedback = body
+            status = "accepted" if action == "accept" else "queued"
+            recipient = row["lead"] if status == "accepted" else row["owner"]
+        session = None
+    if status in ("working", "checking") and action in ("claim", "handoff"):
+        opposite = "maker" if status == "checking" else "checker"
+        require(not db.execute("SELECT 1 FROM assignment WHERE task=? AND session=? AND kind=?",
+                               (a.id, session, opposite)).fetchone(), "制作与复核会话必须分离")
+        kind = "checker" if status == "checking" else "maker"
+        db.execute("INSERT INTO assignment VALUES(?,?,?)", (a.id, session, kind))
+    db.execute("""UPDATE task SET status=?,rev=rev+1,session=?,author=?,result=?,feedback=?
+                  WHERE id=?""", (status, session, author, result, feedback, a.id))
+    event(db, a.id, a.rev + 1, actor, action, recipient, body)
+    return task(db, a.id)
+
+
+def handle(db, a):
+    cmd = a.command
+    if cmd == "init":
+        return initialize(db, a.file)
+    if cmd == "create":
+        return create_task(db, a)
+    if cmd == "list":
+        return [dict(r) for r in db.execute("SELECT id,rev,status,owner,reviewer,session,scope FROM task")]
+    if cmd == "show":
+        return {"task": task(db, a.id), "history": [dict(r) for r in db.execute(
+            "SELECT * FROM event WHERE task=? ORDER BY seq", (a.id,))]}
+    if cmd == "inbox":
+        return [dict(r) for r in db.execute("SELECT * FROM event WHERE recipient=? AND seq>? ORDER BY seq",
+                                             (a.role, a.after))]
+    if cmd == "send":
+        row = task(db, a.id)
+        for key in (a.role, a.to):
+            require(db.execute("SELECT 1 FROM team WHERE id=?", (key,)).fetchone(), "未知岗位")
+        event(db, a.id, row["rev"], a.role, "message", a.to, a.text)
+        return {"sent_to": a.to, "task": a.id}
+    return transition(db, a)
+
+
+def parse(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("init").add_argument("file", nargs="?", default=DEFAULT_ORG)
+    commands.add_parser("list")
+    create = commands.add_parser("create")
+    for key in ("id", "owner", "reviewer", "scope"):
+        create.add_argument(key, type=identifier)
+    create.add_argument("file", nargs="?", default=DEMO_TASK)
+    commands.add_parser("show").add_argument("id", type=identifier)
+    inbox = commands.add_parser("inbox")
+    inbox.add_argument("role", type=identifier)
+    inbox.add_argument("--after", type=int, default=0)
+    send = commands.add_parser("send")
+    for key in ("id", "role", "to", "text"):
+        send.add_argument(key)
+    for cmd in ("claim", "handoff", "requeue", "deliver", "accept", "reject"):
+        sub = commands.add_parser(cmd)
+        sub.add_argument("id", type=identifier)
+        sub.add_argument("rev", type=int)
+        if cmd == "claim":
+            sub.add_argument("role", type=identifier)
+        sub.add_argument("session", type=identifier, help="会话别名，收回时填组长岗位")
+        if cmd == "handoff":
+            sub.add_argument("next", type=identifier)
+        if cmd == "requeue":
+            sub.add_argument("reason")
+        elif cmd != "claim":
+            sub.add_argument("file")
+    return parser.parse_args(argv)
+
+
+def run(a):
+    db = connect(a.command == "init")
+    try:
+        with db:
+            db.execute("BEGIN" if a.command in ("show", "list", "inbox") else "BEGIN IMMEDIATE")
+            return handle(db, a)
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        print(json.dumps(run(parse()), ensure_ascii=False, indent=2))
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        sys.exit(str(exc))

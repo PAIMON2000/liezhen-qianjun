@@ -7,6 +7,14 @@ description: 为可拆分的开发任务选择本地执行、内部子代理或�
 
 先把需求写成一项可验证的结果。若组长自己完成比解释接口、等待回稿再合并更快，就直接做。只有当依赖能隔离、结果能核验、权限允许时才派发。
 
+## 操作入口
+
+在套件根目录用 Python 3.11 或更新版本运行 [实战教程](../../../docs/AI工作室实战.md) 中的命令。[离线演练](../../../demo.py) 使用独立样例目录。实际任务由 [任务簿](../../../studio.py) 管理。
+
+[调度方法](references/agent-dispatch.md) · [并行边界](references/parallel-work.md) · [冲突处理](references/conflict-resolution.md) · [单次执行器](scripts/worker.py)
+
+[工单](templates/task.md) · [交稿](templates/delivery.md) · [复核](templates/review.md) · [退回](templates/rework.md)
+
 ## 把执行位留给能推进工作的任务
 
 | 情况 | 组长的安排 |

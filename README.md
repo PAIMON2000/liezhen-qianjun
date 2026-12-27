@@ -10,15 +10,44 @@
 
 这里提供游戏源码和可在线下载的素材。自行运行可选本机试玩或局域网对战，公网匹配需要单独接入宿主服务。
 
-本仓库对应 **v0.1.1**，包含 16 个阵营、128 个兵种、遭遇战、烬环海战役、地图编辑器与联机对战代码。
+游戏源码基于 **v0.1.1**，包含 16 个阵营、128 个兵种、遭遇战、烬环海战役、地图编辑器与联机对战代码。
 
 [素材清单](docs/assets.csv) · [署名指南](LICENSE-ASSETS.md) · [18 项开发 Skill](.agents/skills/) · [公开版审查说明](docs/AUDIT.md)
 
-## 一个人如何组织多个 AI 子代理开发游戏
+## 如何实际搭建一个 AI 游戏工作室
 
-《列阵千军》由我个人负责制作。我决定游戏方向、资源分配和最终取舍。开发时，我按游戏工作室的方式组织 AI 子代理。组长负责拆任务、约定接口和验收回稿，制作子代理并行完成各自的部分，独立复核者从玩家操作出发检查结果。
+《列阵千军》由我个人负责制作。我决定游戏方向、资源分配和最终取舍。组长把需求拆成能独立验证的工单，制作子代理并行完成各自的部分，复核者从玩家操作出发检查结果。这里把这套方法整理成了可以亲手运行的工作室示例。
 
-我把反复用到的工作方法写成了 Skill。当前 `main` 分支收录 **14 项专业技能和 4 项组织协作技能**。每个目录里的 `SKILL.md` 都可以直接阅读。想一起下载，请选用 [main 分支源码](https://github.com/PAIMON2000/liezhen-qianjun/archive/refs/heads/main.zip)。原始 `v0.1.1` 标签包含 14 项专业技能。
+当前 `main` 分支包含 **14 项专业技能、4 项组织协作技能**，以及[实战教程](docs/AI工作室实战.md)、任务簿、模板和脚本。原始 `v0.1.1` 标签包含 14 项专业技能。
+
+### 第一步：在本地跑完一次交付
+
+下载并解压 [main 分支源码](https://github.com/PAIMON2000/liezhen-qianjun/archive/refs/heads/main.zip)，进入能看到 `demo.py` 的根目录。准备 Python 3.11 或更新版本即可。演练只用标准库，可以离线运行，无需安装 Godot 或配置 AI 账号。
+
+```sh
+python -B -X utf8 demo.py
+```
+
+看到 `PASS` 后，打开终端最后一行给出的 `dashboard.html`。同目录的 `organization.html` 展示各岗位向谁汇报。展开工作台里的 `route`，能看到一份错误稿如何经过会话移交、复核退回、修正和验收，最终到达第 10 版。每次演练都在独立目录运行。
+
+演练用两个本地程序扮演规则组和表现组。要让真实 AI 参与，下一步请给它们分配各自的岗位和任务。
+
+### 第二步：让不同会话共用一本任务簿
+
+先读[从一个 AI 对话开始搭建工作室](docs/AI工作室实战.md)。在仓库根目录首次建组时运行下面两条命令。默认的[组织配置](.agents/skills/studio-organization/templates/organization.json)包含制作人、统筹组长、规则组、表现组和独立复核。需要调整团队时，先复制配置，再把文件名传给 `init`。
+
+```sh
+python studio.py init
+python studio.py create route view qa routeview
+```
+
+第二条命令创建 `route` 工单，交给表现组 `view` 制作、`qa` 复核，约定由这张单独占 `routeview` 写入范围。已有任务簿时先运行 `python studio.py list` 查看进度。
+
+1. **组长派单。** 在支持子代理的工具里创建制作会话，或打开已有会话。发送[可直接使用的岗位提示词](.agents/skills/multi-ai-collab/references/agent-dispatch.md)，让代理在同一台机器、同一工作目录中查单、领取并交稿。任务簿负责记录，创建和唤醒代理由宿主工具负责。
+2. **独立复核。** 让另一会话执行 `python studio.py inbox qa`，再用 `python studio.py show route` 核对版本和实际回稿。按教程领取复核任务，附证据通过或退回。原会话中断时，按[接班步骤](.agents/skills/office-handoff/references/session-recovery.md)移交。
+3. **组长看结果。** 运行 `python .agents/skills/office-handoff/scripts/dashboard.py`，打开 `.studio/dashboard.html`。每次重新生成都会读到最新状态。
+
+团队已有获准使用的命令行工具时，可以按[适配器示例](.agents/skills/kimi-code-collab/examples/code-review.md)接入。外部调用前先预览输入，核对数据范围和预算。会话别名用于分工，适合互相信任的本地团队。任务记录、回稿和网页保存在 Git 忽略的 `.studio/`，分享时请使用干净的源码包。
 
 ### 组长怎样拆一条需求
 
