@@ -15,6 +15,8 @@ description: 为可拆分的开发任务选择本地执行、内部子代理或�
 
 [工单](templates/task.md) · [交稿](templates/delivery.md) · [复核](templates/review.md) · [退回](templates/rework.md)
 
+在新建四组示例中，运行 `python studio.py packet order-code coderA` 生成当前版本的领取、交稿指令。将指令交给宿主中的独立会话，记录实际回执。命令本身只读，不启动代理。工单进入 review 后，给另一会话生成复核指令。
+
 ## 把执行位留给能推进工作的任务
 
 | 情况 | 组长的安排 |

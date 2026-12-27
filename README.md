@@ -16,40 +16,34 @@
 
 [素材清单](docs/assets.csv) · [署名指南](LICENSE-ASSETS.md) · [18 项开发 Skill](.agents/skills/) · [公开版审查说明](docs/AUDIT.md) · [开发时间线](docs/开发时间线.md)
 
-## 如何实际搭建一个 AI 游戏工作室
+## 把仓库链接交给 AI
 
-《列阵千军》由我个人负责制作。我决定游戏方向、资源分配和最终取舍。组长把需求拆成能独立验证的工单，制作子代理并行完成各自的部分，复核者从玩家操作出发检查结果。这里把这套方法整理成了可以亲手运行的工作室示例。
+可以把下面这段发给能拉取仓库、执行命令的编程助手。
 
-当前 `main` 分支包含 **14 项专业技能、4 项组织协作技能**，以及[实战教程](docs/AI工作室实战.md)、任务簿、模板和脚本。原始 `v0.1.1` 标签包含 14 项专业技能。
+> 克隆 https://github.com/PAIMON2000/liezhen-qianjun 的 main 分支，阅读根目录 AGENTS.md，跑通离线演练，建好四组工作台。告诉我哪些任务可以派给子代理。先不要调用外部模型。
 
-### 第一步：在本地跑完一次交付
+我负责《列阵千军》的游戏方向、资源分配和最终取舍。策划、美术、程序和测试各有组长，能分开验收的任务交给子代理并行完成。可复用的流程与验收经验整理成 Skill。
 
-下载并解压 [main 分支源码](https://github.com/PAIMON2000/liezhen-qianjun/archive/refs/heads/main.zip)，进入能看到 `demo.py` 的根目录。准备 Python 3.11 或更新版本即可。演练只用标准库，可以离线运行，无需安装 Godot 或配置 AI 账号。
+`main` 有 **18 项 Skill**，包括 14 项专业技能与 4 项协作技能。[实战教程](docs/AI工作室实战.md)和[给 AI 的操作说明](AGENTS.md)配套提供工单、跨会话交接、独立复核、组织图和工作台。公开版用实际游戏源码和脱敏案例演示协作。内部派单记录、个人工作台和服务账号留在私有环境。旧标签 `v0.1.1` 仅含 14 项专业技能。
+
+### 自己运行
+
+需要 Git 和 Python 3.11 或更新版本。工作室工具只用标准库，可以离线运行，无需 Godot。
 
 ```sh
+git clone https://github.com/PAIMON2000/liezhen-qianjun.git
+cd liezhen-qianjun
 python -B -X utf8 demo.py
+python -B -X utf8 studio.py setup
 ```
 
-看到 `PASS` 后，打开终端最后一行给出的 `dashboard.html`。同目录的 `organization.html` 展示各岗位向谁汇报。展开工作台里的 `route`，能看到一份错误稿如何经过会话移交、复核退回、修正和验收，最终到达第 10 版。每次演练都在独立目录运行。
+- **检查流程**　`demo.py` 用两个固定的本地程序演练并行交稿、移交、退回和验收。看到 `PASS` 表示离线流程通过。这个过程没有调用 AI。
+- **建立工作室**　`setup` 首次创建[四组组织架构](.agents/skills/studio-organization/templates/organization.json)和四张只读工单。用浏览器打开 `.studio/organization.html` 和 `.studio/dashboard.html`。再次运行会保留已有任务并刷新页面。
+- **开始派单**　`python studio.py packet order-code coderA` 会生成该版本的领单和交稿指令。由[宿主创建子代理](.agents/skills/multi-ai-collab/references/agent-dispatch.md)，或接入[已授权的命令行工具](.agents/skills/kimi-code-collab/examples/code-review.md)。仅克隆源码不会启动模型。
 
-演练用两个本地程序扮演规则组和表现组。要让真实 AI 参与，下一步请给它们分配各自的岗位和任务。
+要验证四组并发建单、派单和本地 CLI 回稿，运行 `python -B -X utf8 tests/studio_test.py`。这些检查只用本地样例。
 
-### 第二步：让不同会话共用一本任务簿
-
-先读[从一个 AI 对话开始搭建工作室](docs/AI工作室实战.md)。在仓库根目录首次建组时运行下面两条命令。默认的[组织配置](.agents/skills/studio-organization/templates/organization.json)包含制作人、统筹组长、规则组、表现组和独立复核。需要调整团队时，先复制配置，再把文件名传给 `init`。
-
-```sh
-python studio.py init
-python studio.py create route view qa routeview
-```
-
-第二条命令创建 `route` 工单，交给表现组 `view` 制作、`qa` 复核，约定由这张单独占 `routeview` 写入范围。已有任务簿时先运行 `python studio.py list` 查看进度。
-
-1. **组长派单。** 在支持子代理的工具里创建制作会话，或打开已有会话。发送[可直接使用的岗位提示词](.agents/skills/multi-ai-collab/references/agent-dispatch.md)，让代理在同一台机器、同一工作目录中查单、领取并交稿。任务簿负责记录，创建和唤醒代理由宿主工具负责。
-2. **独立复核。** 让另一会话执行 `python studio.py inbox qa`，再用 `python studio.py show route` 核对版本和实际回稿。按教程领取复核任务，附证据通过或退回。原会话中断时，按[接班步骤](.agents/skills/office-handoff/references/session-recovery.md)移交。
-3. **组长看结果。** 运行 `python .agents/skills/office-handoff/scripts/dashboard.py`，打开 `.studio/dashboard.html`。每次重新生成都会读到最新状态。
-
-团队已有获准使用的命令行工具时，可以按[适配器示例](.agents/skills/kimi-code-collab/examples/code-review.md)接入。外部调用前先预览输入，核对数据范围和预算。会话别名用于分工，适合互相信任的本地团队。任务记录、回稿和网页保存在 Git 忽略的 `.studio/`，分享时请使用干净的源码包。
+第一批任务检查同一件事。部队已经在行军，指令点耗尽时玩家再次下令，旧路线还在吗？策划查规则，美术查显示，程序查状态变化，测试找回归用例。每份回稿单独复核。想从自己的需求开始，首次建组时用 `python studio.py init` 代替 `setup`，然后按教程创建工单。
 
 ### 组长怎样拆一条需求
 
@@ -75,7 +69,7 @@ python studio.py create route view qa routeview
 
 ## 运行游戏
 
-下载并解压 [v0.1.1 更新版源码](https://github.com/PAIMON2000/liezhen-qianjun/archive/refs/tags/v0.1.1-20261228.zip)。用 Godot 4.6.2 标准版导入根目录的 `project.godot`，首次导入完成后按 F5。桌面版使用单独的存档目录。
+进入已克隆的仓库，用 Godot 4.6.2 标准版导入根目录的 `project.godot`，首次导入完成后按 F5。桌面版使用单独的存档目录。
 
 命令行也可以从仓库根目录启动，以下示例假设引擎可执行文件名为 `godot`。
 
@@ -106,7 +100,7 @@ Web 接入层只使用 `window.LzqjHost`。发布者可在网页脚本启动前�
 
 ## 素材与开发
 
-在[在线素材库](https://paimon2000.github.io/liezhen-qianjun/)搜索“橡泉”，可以同时找到主客队动作图集和阵营地表。点击文件路径打开原文件，点击调用入口查看游戏中的使用位置。离线使用时，解压源码后双击根目录的 `assets.html`。
+在[在线素材库](https://paimon2000.github.io/liezhen-qianjun/)搜索“橡泉”，可以同时找到主客队动作图集和阵营地表。点击文件路径打开原文件，点击调用入口查看游戏中的使用位置。离线使用时，双击克隆目录中的 `assets.html`。
 
 - [src](src/) 包含战斗模拟、编队、联机同步、战役和界面逻辑。[data](data/) 保存兵种、阵营、战役和地图数据。
 - [skins](skins/) 和 [src/motion](src/motion/) 提供战场、界面与角色动作。[audio/effects](audio/effects/) 收录 39 段合成音效，生成器见 [effects.py](tools/audio/effects.py)，重建音效时需安装 NumPy。

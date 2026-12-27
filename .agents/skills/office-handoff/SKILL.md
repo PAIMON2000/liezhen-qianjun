@@ -13,6 +13,8 @@ description: 在 AI 子代理换人、会话切换、上下文压缩或多个组
 
 [交接模板](templates/handoff.md) · [工作台生成器](scripts/dashboard.py) · [会话恢复](references/session-recovery.md)
 
+先用 `python studio.py list` 找已接手与待处理任务，再读 show 和 inbox。运行 `python studio.py setup` 可按现有批次重新生成组织图和工作台。需要收回时以单上 lead 为准，四组模式下各专业组长承担本组收回职责。
+
 ## 保留一个可信的进度来源
 
 - 总办维护岗位目录，记录谁负责、向谁交付、哪个文件是该组当前工作台。一个组换了执行窗口，更新负责人即可。

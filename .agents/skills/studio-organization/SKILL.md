@@ -13,6 +13,8 @@ description: 组织游戏开发中的 AI 子代理团队，划分组长职责、
 
 [团队配置](templates/organization.json) · [渲染脚本](scripts/render.py) · [组长操作示例](examples/game-studio.md)
 
+首次执行 `python studio.py setup` 建立策划、美术、程序和测试四组，配四张只读工单。已有任务簿时只刷新工作台。只建空团队用 `python studio.py init`。精简的规则与表现练习使用 `init --demo`。按工单 lead 核对直接上级。
+
 ## 谁做决定
 
 | 岗位 | 承担的责任 | 交付给谁 |

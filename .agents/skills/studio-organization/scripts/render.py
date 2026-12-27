@@ -5,7 +5,7 @@ from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-from studio import DEFAULT_ORG, STATE, org
+from studio import DB, DEFAULT_ORG, STATE, connect, org
 
 
 def hierarchy(team, parent=None):
@@ -34,16 +34,37 @@ pre{{white-space:pre-wrap;font:inherit}}
 
 def save(name, html):
     import tempfile
+    import time
     STATE.mkdir(exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=STATE, encoding="utf-8", delete=False) as tmp:
         tmp.write(html)
     path = STATE / name
-    Path(tmp.name).replace(path)
+    pending = Path(tmp.name)
+    try:
+        # Windows can briefly deny a second replace during concurrent refreshes.
+        for attempt in range(6):
+            try:
+                pending.replace(path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.02 * 2 ** attempt)
+    finally:
+        pending.unlink(missing_ok=True)
     print(path)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", nargs="?", default=DEFAULT_ORG)
+    parser.add_argument("file", nargs="?")
     args = parser.parse_args()
-    save("organization.html", page("团队分工", hierarchy(org(args.file))))
+    if args.file is None and DB.is_file():
+        db = connect()
+        try:
+            team = {r["id"]: dict(r) for r in db.execute("SELECT * FROM team ORDER BY rowid")}
+        finally:
+            db.close()
+    else:
+        team = org(args.file or DEFAULT_ORG)
+    save("organization.html", page("团队分工", hierarchy(team)))

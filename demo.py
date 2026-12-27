@@ -26,7 +26,7 @@ def demo(folder):
         text = invoke(ROOT / "studio.py", *args, success=success)
         return json.loads(text) if success else None
 
-    cli("init")
+    cli("init", "--demo")
     invoke(SKILLS / "studio-organization/scripts/render.py")
 
     def worker(role):

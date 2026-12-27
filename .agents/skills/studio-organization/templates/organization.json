@@ -1,7 +1,13 @@
 {
   "producer": {"name":"制作人", "parent":null, "job":"决定玩法取舍和采用范围"},
   "lead": {"name":"统筹组长", "parent":"producer", "job":"冻结输入、拆单、协调冲突和接入"},
-  "rules": {"name":"规则组", "parent":"lead", "job":"判断命令是否有效，交付事件序列"},
-  "view": {"name":"表现组", "parent":"lead", "job":"根据生效目标绘制路线"},
+  "planning": {"name":"策划组长", "parent":"lead", "job":"明确玩家操作、规则边界和可验收结果"},
+  "rules": {"name":"战斗策划", "parent":"planning", "job":"拆解规则并举出正反例"},
+  "art": {"name":"美术组长", "parent":"lead", "job":"统一视觉标准并核对整屏效果"},
+  "view": {"name":"战场表现", "parent":"art", "job":"核查路线、目标与操作反馈"},
+  "engineering": {"name":"程序组长", "parent":"lead", "job":"分配模块和接口，负责集成"},
+  "logic": {"name":"战斗程序", "parent":"engineering", "job":"追踪指令判定与状态更新，交付可复现证据"},
+  "testing": {"name":"测试组长", "parent":"lead", "job":"制定回归范围，核实复现条件"},
+  "tester": {"name":"玩法测试", "parent":"testing", "job":"构造边界用例，记录预期和实测差异"},
   "qa": {"name":"独立复核", "parent":"producer", "job":"复现反例，直接报告验收结果"}
 }

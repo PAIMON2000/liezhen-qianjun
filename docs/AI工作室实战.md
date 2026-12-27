@@ -1,10 +1,29 @@
 # 从一个 AI 对话开始，搭建游戏工作室
 
-一条命令被拒绝后，骑兵继续绕后，画面上的路线却指向回援地点。组长怎样让规则、表现和测试三个岗位一起找出问题？这份教程用一份小工单走完全过程。
+## 从 main 建立四个组
+
+把[仓库链接](https://github.com/PAIMON2000/liezhen-qianjun)交给能执行命令的 AI，让它按 [AGENTS.md](../AGENTS.md) 搭建。也可以自己在克隆的根目录运行 `python studio.py setup`。你会得到一份 SQLite 任务簿和两张本地网页。脚本会保留已有批次。以下四张单使用本仓库里的游戏代码，首轮只读，回答指令点用尽后改令会怎样。
+
+| 组长 | 岗位 | 查什么 | 生成派单词 |
+| --- | --- | --- | --- |
+| planning 策划 | rules | 下令的前提和预期 | `python studio.py packet order-rule planA` |
+| art 美术 | view | 拖动预览和生效路线 | `python studio.py packet order-view artA` |
+| engineering 程序 | logic | 拒绝分支和状态写入点 | `python studio.py packet order-code coderA` |
+| testing 测试 | tester | 现有覆盖和缺失用例 | `python studio.py packet order-test testA` |
+
+统筹给每个会话分配不同别名。将 packet 返回的指令和本地工作目录交给对应的子代理。它在 start 中查单、查消息、领单，将回稿写到 output，再执行 submit_one 中的一条命令。不共享目录时由统筹代录。命令失败先核对状态，不猜测新版本。分工和实发的区别见[调度方法](../.agents/skills/multi-ai-collab/references/agent-dispatch.md)。
+
+一份稿件进入 review 后，例如执行 `python studio.py packet order-code auditA`，再由宿主把指令交给另一位独立复核者。退回后重新生成制作指令。用 `python studio.py setup` 查看当前状态、刷新页面。将策划预期、显示来源、程序分支和用例逐项对照，再决定是否修改。这四张单没有预设答案。
+
+如果准备接入自己的项目，首次运行 `python studio.py init` 创建空的四组任务簿。用 `python studio.py create feature logic qa moduleA brief.md` 从自己的需求新建工单。用 `python studio.py show feature` 核对任务的 lead 为 engineering。之后可以运行 setup 生成页面，它不会补入样例任务。
+
+## 单独练习一次交接
+
+下面从一个新的工作目录开始，使用[精简演练组](../.agents/skills/studio-organization/templates/demo.json)。假设一条命令被拒绝后，骑兵继续绕后，画面上的路线却指向回援地点。组长怎样让规则、表现和测试三个岗位一起找出问题？
 
 ## 先看一次完整交付
 
-解压后进入含 studio.py 的目录，使用 Python 3.11 或更新版本。只用标准库。命令中的 python 也可以换成系统对应的 Python 3 启动器。
+进入含 studio.py 的目录，使用 Python 3.11 或更新版本。只用标准库。命令中的 python 也可以换成系统对应的 Python 3 启动器。
 
 ~~~sh
 python -B -X utf8 demo.py
@@ -22,10 +41,10 @@ python -B -X utf8 demo.py
 
 ## 2. 建立组织
 
-以下手动演练从套件根目录开始，和 demo.py 的独立批次互不影响。已初始化过的目录先运行 list。想重练时解压到新目录。
+以下手动演练从尚未初始化的仓库根目录开始，和 demo.py 的独立批次互不影响。已有任务簿时可将仓库克隆到另一个目录练习。
 
 ~~~sh
-python studio.py init
+python studio.py init --demo
 python .agents/skills/studio-organization/scripts/render.py
 ~~~
 

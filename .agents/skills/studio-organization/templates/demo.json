@@ -1,0 +1,7 @@
+{
+  "producer": {"name":"制作人", "parent":null, "job":"决定玩法取舍和采用范围"},
+  "lead": {"name":"统筹组长", "parent":"producer", "job":"冻结输入、拆单、协调冲突和接入"},
+  "rules": {"name":"规则组", "parent":"lead", "job":"判断命令是否有效，交付事件序列"},
+  "view": {"name":"表现组", "parent":"lead", "job":"根据生效目标绘制路线"},
+  "qa": {"name":"独立复核", "parent":"producer", "job":"复现反例，直接报告验收结果"}
+}
