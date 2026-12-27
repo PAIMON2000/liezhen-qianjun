@@ -55,9 +55,10 @@
 环境布景,丰收地物与建筑,skins/harvest/scenery.png,PNG,1152 × 1062,486704,skins/harvest/field.gd,CC BY 4.0,09de5fa8e9993d475f472005a7f188599bc4789641dbe7aad883864328e506fd
 环境布景,羊群动作,skins/wildlife/sheep_motion.png,PNG,192 × 64,1410,src/wildlife_view.gd,CC BY 4.0,4693a4fc0c014862cbd86b64b2067667672ae9018abab259b4268669aa9375cc
 战斗表现,战斗动效,src/battle_fx.png,PNG,768 × 2624,44075,src/oak_fx.gd,CC BY 4.0,6da6ff4a03eb53e748fb02cf0c5b67ca5825e206d693235adc69b2f2554bb0d7
+战斗表现,伤害范围圈,src/damage_ring.png,PNG,1280 × 128,4469,src/damage_ring.gd,CC BY 4.0,e077daf070482b51307c912b40b969312ad09890b878777547c98c672c04c40b
 战斗表现,兵种标识,src/unit_marks.png,PNG,512 × 16,1880,src/unit_icons.gd,CC BY 4.0,1e441de605511389d15fba242c15712a4cde4e6009c95079f7b23e29d42d07ac
 战斗表现,回合题字,src/round_gold.png,PNG,1122 × 1402,1401525,src/round_type.gd,CC BY 4.0,3d0f324150ce25b5ce70254765e3e69037db29a182a169eea50b8d1cfa167854
-战斗表现,指令图标,src/mist_symbols.png,PNG,512 × 768,89850,src/command_glyphs.gd,CC BY 4.0,c90b208d02b6a9b2d31dc7a7c7b4e5b19b718fef3addae2e72afd0eb3432afa2
+战斗表现,指令图标,src/mist_symbols.png,PNG,512 × 768,93610,src/command_glyphs.gd,CC BY 4.0,670195c9caa211623d61d5997e4b56dca96a0ddc204d62b010e01e60b99ef510
 国策图鉴,国策卡面,src/policy_pixels/cards.png,PNG,160 × 1024,160367,src/policy_art.gd,CC BY 4.0,5cf02a03b9ec28677e626a736fdd134d79e8b88d3cc01a35a5280a558890a755
 国策图鉴,城防设施,src/policy_pixels/walls.png,PNG,64 × 96,6290,src/policy_art.gd,CC BY 4.0,35e226a78734cce48c40dbcb82c3ad10e15aaa7d16a47418906a14e4480d76c0
 国策图鉴,国策地标,src/policy_pixels/sites.png,PNG,512 × 896,80474,src/policy_art.gd,CC BY 4.0,aa2947e8759dc49e5dacd116c30a29a302dd74295c413a011ca0b02acc0275bb
@@ -78,7 +79,7 @@
 界面与标志,林间果市 · 场景,skins/ui_factions/jade.png,PNG,640 × 360,90624,src/ui_a_theme.gd,CC BY 4.0,c286187d8759add1aa433ca2aece67ce3cce3c8b10c8e691ccd30b0b1ee0cf45
 界面与标志,林间果市 · 帷幕,skins/ui_factions/jade_cloth.png,PNG,256 × 341,8808,src/ui_a_theme.gd,CC BY 4.0,afed0014d7708f69b45aa81cfecfe66dc24aecc47772b53cb61f39e3b4cf3494
 界面与标志,十六阵营军旗,skins/faction_standards.png,PNG,176 × 216,26849,src/war_room.gd,CC BY 4.0,cd1aee2750398430b18172210777d451925e3aa7f8c5e7dcb467b18ee113830a
-界面与标志,应用图标,skins/game_icon.png,PNG,512 × 512,318448,project.godot,CC BY 4.0,e77cd8ffa88bf80c6707e7ce55c80f6eb9862e7d3532fb30d9c63e90c5af5f73
+界面与标志,应用图标,skins/game_icon.png,PNG,512 × 512,270594,project.godot,CC BY 4.0,f67de606da74f6321083b921bc3d1d88f29d5132e156021c818426ccf8a6e1de
 界面与标志,启动画面,skins/boot_logo.png,PNG,768 × 236,284826,project.godot,CC BY 4.0,4f9de77b0c549735893588e04a2e8a36f5fd89439a9700b1c4b353f188172b1c
 界面与标志,游戏题字,skins/wordmark.png,PNG,120 × 30,1243,src/main_menu.gd,CC BY 4.0,5695d6603afb3ef0e5dd33e17e56facd33faa7655825afe7745936a5ee6a88d8
 界面与标志,工作室标志,skins/studio_mark.svg,SVG,矢量图,413,src/main_menu.gd,CC BY 4.0,38de126f5539ff1406388c6d6f081eb84d6a32575e7bac30e88bb32852851bf0
@@ -121,4 +122,4 @@
 游戏音效,胜利,audio/effects/victory.wav,WAV,1.78 秒 · 24 kHz,85484,src/game_sound.gd,CC BY 4.0,4baa0f4b250c415fd5f9fe4aed3fe6256a7a038acf5f23bffab98604abd5c66f
 游戏音效,齐射,audio/effects/volley.wav,WAV,0.41 秒 · 24 kHz,19724,src/game_sound.gd,CC BY 4.0,fcfa6dc621cad6dee3853b577171aea1a44e6d60ed577256b4be74c57e14be3a
 游戏音效,风声,audio/effects/wind.wav,WAV,3.69 秒 · 24 kHz,177164,src/game_sound.gd,CC BY 4.0,faa5e65fa8d655518eaa4c01947c90518e5b241338ad9264bef78039fef06901
-字体,中文界面字体,tools/web/vendor/mobile.ttf,TTF,中文子集,7547396,tools/web/build.py,OFL-1.1,188549e1954a16bfd497866dd170706d7ea64259a93ead6a65860d51def4f159
+字体,中文界面字体,tools/web/vendor/mobile.ttf,TTF,中文子集,7547564,tools/web/build.py,OFL-1.1,06ce89776334ff0ba738159c3329e9bcb60b56442d125ce8e00767dd3876f062
