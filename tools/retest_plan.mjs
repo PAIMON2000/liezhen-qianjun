@@ -1,3 +1,13 @@
+const CAMPAIGN_SUITES = [
+    'campaign_arena_check',
+    'campaign_economy_check',
+    'campaign_roster_check',
+    'campaign_battle_check',
+    'campaign_rounds_check',
+];
+const TEST_GROUPS = { campaign_check: CAMPAIGN_SUITES };
+const LOGIC_TIMEOUTS = { anvil_lesson_check: 180, route_preview_check: 180, campaign_rounds_check: 600 };
+
 const logicNames = [
     'campaign_combat_check',
     'anvil_timeline_check',
@@ -14,12 +24,15 @@ const logicNames = [
     'northern_check',
     'rally_check',
     'flow_metrics_check',
+    'faction_packs_check',
+    'geometry_check',
     'unit_frames_check',
     'unit_scale_check',
     'unit_icons_check',
     'unit_fx_check',
     'interface_skin_check',
-    'campaign_check',
+    'ui_layout_check',
+    ...CAMPAIGN_SUITES,
     'standard_life_check',
     'battle_resume_check',
     'wildlife_check',
@@ -31,6 +44,7 @@ const logicNames = [
     'overview_render_check',
     'comp_maps_check',
     'custom_maps_check',
+    'custom_map_example_check',
     'realm_check',
     'realm_economy_probe',
     'realm_passives_check',
@@ -67,7 +81,7 @@ const logicNames = [
 ];
 
 function logicJob(name) {
-    return { name, label: name, script: `tests/${name}.gd`, timeout: 120, args: [], graphical: false };
+    return { name, label: name, script: `tests/${name}.gd`, timeout: LOGIC_TIMEOUTS[name] ?? 120, args: [], graphical: false };
 }
 
 function graphicalJob(name, resolution, args = []) {
@@ -86,7 +100,7 @@ function graphicalJob(name, resolution, args = []) {
 export const LOGIC_JOBS = logicNames.map((name) => name === 'battle_residue_check'
     ? { ...logicJob(name), label: 'battle_residue_check pools', args: ['--checks-only'] }
     : logicJob(name));
-export const REPLAY_JOB = logicJob('check');
+export const REPLAY_JOB = { ...logicJob('check'), timeout: 180 };
 export const MEASURE_JOB = { ...logicJob('measure'), timeout: 180 };
 export const GRAPHICAL_JOBS = [
     graphicalJob('campaign_touch', '844x390'),
@@ -126,6 +140,9 @@ const allLogicNames = [...logicNames, REPLAY_JOB.name];
 
 const RULES = [
     [/^src\/field_marks\.gd$/, ['campaign_touch', 'mobile_layout', 'policy_touch', 'first_battle_touch', 'route_preview_check', 'battle_flags', 'projectile_fx_touch']],
+    [/^src\/geometry\.gd$/, ['geometry_check', 'campaign_touch', 'route_preview_check']],
+    [/^src\/ui_layout\.gd$/, ['ui_layout_check', 'deploy_panel_check', 'campaign_touch', 'mobile_layout']],
+    [/^src\/ui_hint\.gd$/, ['ui_layout_check', 'battle_flags', 'mobile_layout', 'campaign_touch']],
     [/^src\/(?:battle_wildlife|wildlife_view|campaign_model|campaign_input|campaign_renderer|battle_archive|battle_resume|lockstep|field_features)\.gd$|^skins\/wildlife\/sheep_motion\.png$|^data\/comp_maps\.json$/, ['wildlife_check']],
     [/^src\/unit_behavior\.gd$/, allLogicNames],
     [/^tests\/unit_(?:skill|variant|behavior)_cases\.gd$/, ['attack_check']],
@@ -150,6 +167,7 @@ const RULES = [
     [/^(?:src\/(?:oak_fx\.gd|battle_fx\.png|oak_fx\.png)|tools\/bake_unit_frames\.gd|src\/motion\/00_(?:home|away)\.png|art_preview\/vfx\/(?:oak-spring\/(?:oak\.png|clips\.json)|grey-crown-r2\/(?:battle_fx\.png|clips\.json)))$/, ['unit_frames_check', 'oak_fx_touch', 'battle_feedback_touch', 'projectile_fx_touch']],
     [/^src\/(?:projectile_fx|battle_residue|damage_ring)\.gd$|^src\/damage_ring\.png$/, ['projectile_fx_touch', 'battle_residue_check']],
     [/^tools\/web\/.*\.(?:cjs|mjs|js|py|html)$/, ['versus_check', 'online_integrity_check', 'rank_sync_check']],
+    [/^tools\/web\/pack_factions\.gd$/, ['faction_packs_check']],
     [/^(?:src\/(?:ember_.*|realm.*)\.gd|data\/ember\/.*)$/, ['ember_check', 'ember_march_check', 'houses', 'princes_play']],
     [/^src\/realm.*\.gd$/, ['realm_check', 'realm_passives_check', 'realm_coalition_check', 'realm_store_check', 'realm_muster_check', 'realm_defense_check', 'realm_territory_check']],
     [/^src\/(?:realm.*|campaign|campaign_commands|ember_opening|local_record)\.gd$/, ['realm_lesson_check', 'mobile_layout']],
@@ -167,7 +185,8 @@ const RULES = [
     [/^src\/.*formation.*\.gd$/, ['formation_experiment_check', 'formation_experiment_touch']],
     [/^src\/.*deploy.*\.gd$/, ['deploy_rotation_check', 'campaign_touch']],
     [/^src\/.*sound.*\.gd$|^audio\//, ['game_sound_check', 'music_bridge_check', 'battle_audio_check', 'realm_audio_check']],
-    [/^src\/custom_maps\.gd$/, ['custom_maps_check', 'custom_map_touch']],
+    [/^src\/custom_maps\.gd$/, ['custom_maps_check', 'custom_map_example_check', 'custom_map_touch']],
+    [/^examples\/custom_map\.json$/, ['custom_map_example_check']],
     [/^skins\/(?:harvest\/|autumn\/|oak_trial\.gd$|landmarks\.gd$|region_art\.gd$|golden_plain\.gd$)/, ['comp_maps_check', 'map_editor_check', 'custom_maps_check', 'new_maps', 'woodland']],
     [/^src\/field_features\.gd$|^data\/comp_maps\.json$|^map_editor\//, ['campaign_check', 'battle_draw_order_check', 'campaign_touch', 'comp_maps_check', 'comp_map_touch', 'map_editor_check', 'new_maps', 'woodland']],
     [/^src\/.*map.*\.gd$/, ['campaign_check', 'battle_draw_order_check', 'campaign_touch']],
@@ -210,10 +229,10 @@ export function parseArguments(args) {
     if (args[0] === '--only') {
         if (args.length === 1) throw new Error(USAGE);
         const names = args.slice(1).map(normalizeTestName);
-        const known = new Set(ALL_JOBS.map((job) => job.name));
+        const known = new Set([...ALL_JOBS.map((job) => job.name), ...Object.keys(TEST_GROUPS)]);
         const unknown = names.filter((name) => !known.has(name));
         if (unknown.length) throw new Error(`未知测试：${unknown.join(', ')}\n${USAGE}`);
-        const selected = new Set(names);
+        const selected = new Set(names.flatMap((name) => TEST_GROUPS[name] ?? [name]));
         return { mode: 'only', jobs: ALL_JOBS.filter((job) => selected.has(job.name)) };
     }
     throw new Error(USAGE);
@@ -235,15 +254,17 @@ export function jobsForChangedFiles(files, includeGraphical = false) {
     for (const raw of new Set(files)) {
         const file = raw.replace(/\\/g, '/');
         const direct = directTest(file);
-        if (direct && ALL_JOBS.some((job) => job.name === direct)) {
-            selected.add(direct);
+        if (direct && (ALL_JOBS.some((job) => job.name === direct) || TEST_GROUPS[direct])) {
+            for (const name of TEST_GROUPS[direct] ?? [direct]) selected.add(name);
             continue;
         }
         let matched = false;
         for (const [pattern, names] of RULES) {
             if (!pattern.test(file)) continue;
             matched = true;
-            for (const name of names) selected.add(name);
+            for (const name of names) {
+                for (const selectedName of TEST_GROUPS[name] ?? [name]) selected.add(selectedName);
+            }
         }
         if (!matched && needsMapping(file)) unmapped.push(file);
     }

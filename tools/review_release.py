@@ -8,11 +8,12 @@ import struct
 import subprocess
 import sys
 import zlib
+from web.play_files import is_play_file
 
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = {".png", ".svg", ".wav", ".ttf"}
 TEXT = {".js", ".mjs", ".cjs", ".json", ".gd", ".uid", ".tscn", ".godot", ".md",
-        ".txt", ".html", ".py", ".csv", ".cfg"}
+        ".txt", ".html", ".py", ".csv", ".cfg", ".yml", ".yaml"}
 ROOT_FILES = {"LICENSE", ".editorconfig", ".gitattributes", ".gitignore", "docs/.gdignore"}
 CHECKS = [
     ("private key", r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"),
@@ -120,9 +121,25 @@ def main():
         expected = set(assets) | {"index.html", "LICENSE", ".nojekyll", "docs/assets.csv",
                                   "tools/web/vendor/FONT-LICENSE.txt"}
         files = {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file() or p.is_symlink()}
+        play_files = {name for name in files if name.startswith("play/")}
+        expected |= play_files
         if files != expected or any(p.is_symlink() for p in site.rglob("*")):
             errors.append(("pages", "unexpected, missing or linked file"))
-        for name in sorted((files & expected) - {"index.html", ".nojekyll"}):
+        if any(not is_play_file(name) for name in play_files):
+            errors.append(("pages/play", "unexpected file name"))
+        if play_files:
+            try:
+                play_manifest = json.loads((site / "play/build-manifest.json").read_bytes())
+                published = set(play_manifest["assets"]) | {"build-manifest.json"}
+                if {name.removeprefix("play/") for name in play_files} != published:
+                    raise ValueError("published files differ from manifest")
+                for name, record in play_manifest["assets"].items():
+                    data = (site / "play" / name).read_bytes()
+                    if len(data) != record["size"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+                        raise ValueError(f"asset mismatch: {name}")
+            except (KeyError, ValueError, OSError, json.JSONDecodeError) as error:
+                errors.append(("pages/play", str(error)))
+        for name in sorted((files & expected) - {"index.html", ".nojekyll"} - play_files):
             if (site / name).read_bytes() != (ROOT / name).read_bytes():
                 errors.append((name, "site differs from source"))
     print(f"Files {len(paths)}, approved assets {len(assets)}, findings {len(errors)}")

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paimon2000.github.io/liezhen-qianjun/schema/campaign.schema.json",
+  "title": "Liezhen Qianjun campaign data",
+  "type": "object",
+  "required": ["rounds", "initial_gold", "command_points", "behavior_profiles", "skill_profiles", "factions", "units"],
+  "properties": {
+    "rounds": {"type": "integer", "minimum": 1},
+    "initial_gold": {"type": "integer", "minimum": 0},
+    "command_points": {"type": "integer", "minimum": 0},
+    "behavior_profiles": {"type": "object"},
+    "skill_profiles": {"type": "object"},
+    "factions": {
+      "type": "array",
+      "minItems": 16,
+      "maxItems": 16,
+      "items": {"$ref": "#/$defs/faction"}
+    },
+    "units": {
+      "type": "array",
+      "minItems": 128,
+      "maxItems": 128,
+      "items": {"$ref": "#/$defs/unit"}
+    }
+  },
+  "$defs": {
+    "unit": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "type": {"type": "string"},
+        "skills": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+      }
+    },
+    "faction": {
+      "type": "object",
+      "required": ["id", "recruits", "openings"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "recruits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "integer", "minimum": 0, "maximum": 127},
+          "uniqueItems": true
+        },
+        "openings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/opening"}
+        }
+      }
+    },
+    "opening": {
+      "type": "object",
+      "required": ["name", "units"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {"type": "integer", "minimum": 0, "maximum": 127},
+              {"type": "integer"},
+              {"type": "integer"}
+            ],
+            "items": false
+          }
+        }
+      }
+    }
+  }
+}

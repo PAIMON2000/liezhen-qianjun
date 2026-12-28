@@ -2,7 +2,7 @@
   <img src="skins/boot_logo.png" alt="列阵千军" width="560">
 </h1>
 
-## [🎨 打开在线素材库 · 预览与单独下载 ↗](https://paimon2000.github.io/liezhen-qianjun/)
+## [🎮 开始在线试玩 ↗](https://paimon2000.github.io/liezhen-qianjun/play/) · [🎨 打开在线素材库 ↗](https://paimon2000.github.io/liezhen-qianjun/)
 
 **84 份图像 · 39 段音效 · 1 份字体**　按阵营搜索，放大查看动作图集、试听音效、输入文字试排。每项都有原文件下载和许可说明，无需下载整个项目。
 
@@ -14,7 +14,9 @@
 
 [本次版本更新记录](docs/RELEASE-20261228.md)
 
-[素材清单](docs/assets.csv) · [署名指南](LICENSE-ASSETS.md) · [18 项开发 Skill](.agents/skills/) · [公开版审查说明](docs/AUDIT.md) · [开发时间线](docs/开发时间线.md)
+[素材清单](docs/assets.csv) · [署名指南](LICENSE-ASSETS.md) · [18 项开发 Skill](.agents/skills/) · [开发时间线](docs/开发时间线.md) · [公开版审查说明](docs/AUDIT.md) · [开源优化计划](docs/OPEN_SOURCE_OPTIMIZATION_PLAN.md)
+
+[English Quick Start](README_EN.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全报告](SECURITY.md)
 
 ## 把仓库链接交给 AI
 
@@ -102,7 +104,7 @@ Web 接入层只使用 `window.LzqjHost`。发布者可在网页脚本启动前�
 
 在[在线素材库](https://paimon2000.github.io/liezhen-qianjun/)搜索“橡泉”，可以同时找到主客队动作图集和阵营地表。点击文件路径打开原文件，点击调用入口查看游戏中的使用位置。离线使用时，双击克隆目录中的 `assets.html`。
 
-- [src](src/) 包含战斗模拟、编队、联机同步、战役和界面逻辑。[data](data/) 保存兵种、阵营、战役和地图数据。
+- [src](src/) 包含战斗模拟、编队、联机同步、战役和界面逻辑。[data](data/) 保存兵种、阵营、战役和地图数据，二次开发见[地图与数据指南](docs/MODDING.md)。
 - [skins](skins/) 和 [src/motion](src/motion/) 提供战场、界面与角色动作。[audio/effects](audio/effects/) 收录 39 段合成音效，生成器见 [effects.py](tools/audio/effects.py)，重建音效时需安装 NumPy。
 - [.agents/skills](.agents/skills/) 提供美术生产、单位动作、战场布景、战役地图、界面、特效、资产审查、战斗设计和联机性能等流程。每个目录从 `SKILL.md` 开始。
 - [tools/web](tools/web/) 包含网页导出、局域网中继和平台适配代码。公开版保留配乐播放接口和[原版曲目署名](audio/music/CREDITS.txt)，不附第三方录音。没有本地配乐时游戏正常运行并保留音效。
@@ -118,6 +120,8 @@ node tools/retest.mjs godot --headless
 python tools/catalog.py --pages
 python tools/review_release.py
 ```
+
+网页构建与体积治理见 [Web 托管说明](docs/WEB_HOSTING.md)。真实浏览器双端复测先运行 `npm run test:e2e:install`，再运行 `npm run test:e2e`。
 
 新增或替换素材前，先复核来源、署名和使用范围，再更新[逐项授权清单](docs/asset-rights.csv)与 [catalog.py](tools/catalog.py) 中的用途。生成器核对文件和摘要后重新生成 HTML、CSV 及 `exports/pages/` 站点。最后一条命令检查纳入版本控制的文件、素材摘要、图片来源标记、公开配置与网站文件。提交前还应检查未跟踪文件，并人工复核文本与图片。GitHub Pages 使用 `gh-pages` 分支的根目录，站点仅包含索引、清单、许可及清单列出的素材。
 

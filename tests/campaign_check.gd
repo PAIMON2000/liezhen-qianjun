@@ -420,17 +420,7 @@ func check_arena_placement():
 	check(legacy.board == legacy.BOARD and legacy.deploy_bounds == legacy.DEPLOY_BOUNDS
 		and legacy.features.origin_offset == Vector2.ZERO, "legacy zero offset supported")
 
-func _init():
-	check_arena_placement()
-	check_stamina()
-	check_fallback_drag()
-	check_settlement()
-	check_round_income()
-	check_final_recruits()
-	check_sales()
-	check_opening_upgrades()
-	check_attack_orders()
-	check_routes()
+func check_opening_presets():
 	for index in 3:
 		var opening = Model.new(1221)
 		check(opening.gold == [550, 550] and opening.round_no == 1, "unchanged starting budget")
@@ -460,6 +450,8 @@ func _init():
 		var spent = tech_cost if opening.tiers[1] == 2 else 0
 		for company in opening.armies[1]: spent += int(opening.unit(company.kind).cost)
 		check(opening.gold[1] >= 0 and opening.gold[1]+spent==550,"AI shares the starting budget")
+
+func check_roster_and_placement():
 	var model = Model.new(1221)
 	model.phase = "deploy"
 	model.gold[0] = 460 # Enough for both upgrades, but not for a recruit afterwards.
@@ -531,6 +523,9 @@ func _init():
 		check(model.order(0, initial.id, Vector2(500 + i * 20, 120), true), "queue command %d" % (i + 1))
 	check(not model.order(0, initial.id, Vector2(620, 100)), "reject order when stamina empty")
 	check(model.fighter(initial.id).company.orders.size() == 5, "five queued waypoints")
+	return [model, initial]
+
+func check_campaign_rounds(model, initial):
 	var deformation = false
 	for i in 300:
 		if model.phase!="battle": break
@@ -568,5 +563,23 @@ func _init():
 		while model.phase == "battle": model.step()
 		print("Round ", model.round_no, " result ", model.outcome, " life ", model.life, " survivors ", model.remaining())
 	check(model.round_no <= model.cfg.rounds and not model.advance(), "campaign terminates")
+
+func finish():
 	print("FAILURES ", failures)
 	quit(1 if failures else 0)
+
+func _init():
+	check_arena_placement()
+	check_stamina()
+	check_fallback_drag()
+	check_settlement()
+	check_round_income()
+	check_final_recruits()
+	check_sales()
+	check_opening_upgrades()
+	check_opening_presets()
+	var fixture = check_roster_and_placement()
+	check_attack_orders()
+	check_routes()
+	check_campaign_rounds(fixture[0], fixture[1])
+	finish()

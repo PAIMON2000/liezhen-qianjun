@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import shutil
+from web.play_files import is_play_file
 import struct
 import wave
 
@@ -142,7 +143,8 @@ if args.pages:
     files = paths | {"docs/assets.csv", FONT_LICENSE, "LICENSE"}
     allowed = files | {"index.html", ".nojekyll"}
     unexpected = [p for p in site.rglob("*") if p.is_symlink() or
-                  (p.is_file() and p.relative_to(site).as_posix() not in allowed)]
+                  (p.is_file() and p.relative_to(site).as_posix() not in allowed
+                   and not is_play_file(p.relative_to(site).as_posix()))]
     if unexpected:
         raise ValueError(f"Unexpected files in site output: {unexpected}")
     for path in sorted(files):

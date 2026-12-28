@@ -22,7 +22,7 @@ test('完整清单覆盖无头与图形测试', () => {
 
 test('所有独立 Godot 测试都纳入清单，只排除显式辅助工具', () => {
     // The autumn preview writes art review PNGs and timing samples. Run it separately.
-    const auxiliary = new Set(['silent_stream.gd', 'balance_worker.gd', 'campaign_balance.gd', 'measure.gd', 'region_art.gd', 'autumn_environment.gd', 'economy_playthrough_check.gd']);
+    const auxiliary = new Set(['silent_stream.gd', 'balance_worker.gd', 'campaign_balance.gd', 'campaign_check.gd', 'measure.gd', 'region_art.gd', 'autumn_environment.gd', 'economy_playthrough_check.gd']);
     // Full economy simulations can be long; run the explicit probe separately.
     const listed = new Set(fullJobs('full').map((job) => job.script.split('/').pop()));
     const attacks = readFileSync(new URL('attack_check.gd', import.meta.url), 'utf8');
@@ -37,7 +37,15 @@ test('所有独立 Godot 测试都纳入清单，只排除显式辅助工具', (
 });
 
 test('only 接受脚本路径并保留同一测试的全部分辨率和参数', () => {
-    assert.deepEqual(names(parseArguments(['--only', 'tests\\campaign_check.gd']).jobs), ['campaign_check']);
+    assert.deepEqual(names(parseArguments(['--only', 'tests\\campaign_check.gd']).jobs), [
+        'campaign_arena_check', 'campaign_economy_check', 'campaign_roster_check',
+        'campaign_battle_check', 'campaign_rounds_check',
+    ]);
+    assert.equal(parseArguments(['--only', 'campaign_rounds_check']).jobs[0].timeout, 600);
+    assert.deepEqual(names(jobsForChangedFiles(['tests/campaign_check.gd']).jobs), [
+        'campaign_arena_check', 'campaign_economy_check', 'campaign_roster_check',
+        'campaign_battle_check', 'campaign_rounds_check',
+    ]);
     const layouts = parseArguments(['--only', 'mobile_layout']).jobs;
     assert.deepEqual(layouts.map((job) => job.resolution), ['640x360', '844x390']);
     const touches = parseArguments(['--only', 'campaign_touch']).jobs;

@@ -16,41 +16,44 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+import sys
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from loader_patches import embed_audio_worklets, patch_loader, patch_webgl_loss, share_sample_audio_buffer
+from performance import write_performance_report
 VENDOR = HERE / "vendor"
 MUSIC_CREDITS = ROOT / "audio/music/CREDITS.txt"
 OUT = ROOT / "exports/project_LZQJ"
 H5_LIMIT = 300 * 1024 * 1024
-SOURCES = [
-    "src/battle_deck.gd", "src/draft_deck.gd", "src/deck_input.gd", "src/command_glyphs.gd", "src/battle_helmets.gd", "src/round_type.gd", "src/life_loss_fx.gd",
-    "skins/golden_plain.tscn", "skins/golden_plain.gd", "skins/landmarks.gd",
-    "skins/studio_mark.svg", "skins/fort_foliage.gd", "skins/oak_trial.gd",
-    "skins/autumn/fort.gd", "skins/autumn/wind.gd",
-    "skins/region_art.gd", "skins/harvest/field.gd", "skins/harvest/slices.gd", "skins/harvest/depth.gd",
-    "skins/meadow.gd", "skins/fort_landscape.gd", "skins/fort_buildings.gd", "skins/realm_chart.gd", "src/paint.gd", "src/field_features.gd",
-    "src/main_menu.gd", "src/main_menu_a.gd", "src/ui_a_theme.gd", "src/interface_art.gd", "src/settings_a.gd", "src/settings_data_a.gd", "src/support_panel.gd", "src/realm.gd", "src/realm_view.gd", "src/realm_battle.gd",
-    "src/realm_coalition.gd", "src/ember_opening.gd", "src/ember_map.gd",
-    "src/realm_lesson.gd", "src/realm_intel.gd", "src/realm_auto.gd", "src/realm_march.gd", "src/realm_defense.gd",
-    "data/ember/chart.json", "data/ember/houses.json", "data/ember/realms.json", "data/ember/scenery.json",
-    "src/lockstep.gd", "src/online_panel.gd", "src/first_battle.gd", "src/first_battle_view.gd",
-    "src/policy_cards.gd", "src/policy_art.gd", "src/policy_book.gd", "src/policy_view.gd",
-    "src/policy_actors.gd", "src/policy_sites.gd",
-    "src/policy_field.gd", "src/policy_state.gd", "src/policy_economy.gd",
-    "src/policy_combat.gd", "src/policy_siege.gd",
-    "project.godot", "campaign.tscn", "data/campaign.json", "data/comp_maps.json", "src/campaign.gd",
-    "src/custom_maps.gd", "src/custom_map_editor.gd",
-    "src/campaign_commands.gd", "src/campaign_input.gd",
-    "src/battle_ribbon.gd", "src/campaign_renderer.gd", "src/field_marks.gd", "src/campaign_camera.gd", "src/campaign_online.gd",
-    "src/march_dust.gd", "src/battle_wildlife.gd", "src/wildlife_view.gd",
-    "src/campaign_model.gd", "src/bot_brain.gd", "src/battle.gd", "src/campaign_battle_rules.gd",
-    "src/unit_behavior.gd", "src/campaign_combat.gd", "src/pixel_units.gd", "src/unit_frames.gd", "src/war_room.gd", "src/war_room_a.gd", "src/opening_a.gd", "src/result_a.gd", "src/versus.gd",
-    "src/unit_book.gd", "src/unit_icons.gd", "src/unit_counters.gd", "src/pixel_ui.gd", "src/game_sound.gd", "src/battle_audio.gd",
-    "src/career.gd", "src/rankings.gd", "src/rank_sync.gd",
-    "src/realm_store.gd", "src/honors.gd", "src/honors_view.gd",
-    "src/daily_challenge.gd", "src/battle_archive.gd", "src/local_record.gd",
-    "src/match_options.gd", "src/session_flow.gd", "src/flow_metrics.gd", "src/battle_resume.gd", "src/battle_feedback.gd", "src/battle_debug.gd", "src/battle_timeline.gd", "src/battle_review.gd", "src/net_interpolation.gd",
-    "src/projectile_fx.gd", "src/oak_fx.gd", "src/battle_residue.gd", "src/damage_ring.gd",
-    "src/unit_motion.gd", "src/infantry_frames.gd", "src/engine_frames.gd", "src/mounted_frames.gd",
-]
+EXPECTED_GODOT = "4.6.2.stable.official.71f334935"
+BUILD_MANIFEST = "build-manifest.json"
+SOURCE_ROOTS = ("project.godot", "skins/golden_plain.tscn", "campaign.tscn")
+SOURCE_EXTENSIONS = {".gd", ".tscn", ".tres", ".godot", ".gdshader", ".json"}
+DYNAMIC_REFERENCES = {
+    "src/motion/%02d_%s.png", "src/policy_pixels/%s.png", "skins/ui_factions/%s.png",
+    "skins/autumn/", "audio/music/%s.mp3", "audio/effects/%s.wav", "mobile.ttf", "faction-%02d.pck",
+}
+
+
+def source_closure():
+    seen = set(SOURCE_ROOTS)
+    queue = list(SOURCE_ROOTS)
+    while queue:
+        rel = queue.pop()
+        text = (ROOT / rel).read_text(encoding="utf-8-sig")
+        for ref in re.findall(r'res://([^"\s]+)', text):
+            if ref in seen or ref in DYNAMIC_REFERENCES or ref.endswith("/"):
+                continue
+            path = ROOT / ref
+            if not path.is_file():
+                raise ValueError(f"Review new resource and add to SOURCES: {ref}")
+            if path.suffix in SOURCE_EXTENSIONS:
+                seen.add(ref)
+                queue.append(ref)
+    return sorted(seen)
+
+
+SOURCES = [*source_closure(), "skins/studio_mark.svg"]
 BOOT_LOGO = "skins/boot_logo.png"
 RULESET_SOURCES = [
     "data/campaign.json", "data/comp_maps.json", "src/custom_maps.gd", "src/battle.gd", "src/campaign_model.gd", "src/bot_brain.gd",
@@ -141,6 +144,16 @@ def refresh_subset(font, chars):
     write(VENDOR / "glyphs.txt", "".join(sorted(chars)))
 
 
+def validate_resource_closure(project, sources=None):
+    for rel in sources or SOURCES:
+        src = read(project / rel)
+        for ref in re.findall(r'res://([^"\s]+)', src):
+            if ref in DYNAMIC_REFERENCES or ref.endswith("/"):
+                continue
+            if not (project / ref).is_file():
+                raise ValueError(f"Review new resource and add to SOURCES: {ref}")
+
+
 def stage(project, font):
     for rel in SOURCES:
         src = read(ROOT / rel)
@@ -148,6 +161,7 @@ def stage(project, font):
             # The HTML overlay covers the canvas until the first game frame.
             # Embed the logo once, before the engine and game data arrive.
             src = src.replace(f'boot_splash/image="res://{BOOT_LOGO}"', 'boot_splash/show_image=false')
+            src += "\n[editor]\nexport/convert_text_resources_to_binary=false\n"
         if rel == "src/campaign.gd":
             src = src.replace("var font = SystemFont.new()", 'var font = preload("res://mobile.ttf")')
             src = re.sub(r'^\tfont\.font_(names|weight) = .*\n', '', src, flags=re.M)
@@ -194,16 +208,7 @@ def stage(project, font):
             dest.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(asset, dest)
     chars = font_chars(project)
-    for rel in SOURCES:
-        src = read(project / rel)
-        for ref in re.findall(r'res://([^"\s]+)', src):
-            if ref in ("src/motion/%02d_%s.png", "src/policy_pixels/%s.png",
-                       "skins/ui_factions/%s.png", "skins/autumn/"):
-                continue  # All expanded paths are required by copyfile above.
-            if ref in ("audio/music/%s.mp3", "audio/effects/%s.wav"):
-                continue
-            if not (project / ref).is_file() and ref != "mobile.ttf":
-                raise ValueError(f"Review new resource and add to SOURCES: {ref}")
+    validate_resource_closure(project)
     if font:
         refresh_subset(font, chars)
     missing = chars.difference(read(VENDOR / "glyphs.txt"))
@@ -211,61 +216,6 @@ def stage(project, font):
         raise ValueError(f"New characters {sorted(missing)}. Rebuild with --refresh-font PATH")
     shutil.copyfile(VENDOR / "mobile.ttf", project / "mobile.ttf")
     shutil.copyfile(HERE / "web.cfg", project / "export_presets.cfg")
-
-
-def embed_audio_worklets(loader, web):
-    # Keep audio processors self-contained for offline and hosted exports.
-    for suffix in (".audio.worklet.js", ".audio.position.worklet.js"):
-        location = "return `${loadPath}" + suffix + "`;"
-        if loader.count(location) != 1:
-            raise ValueError(f"Check Godot Web audio loader for {suffix}")
-        source = b64encode((web / ("index" + suffix)).read_bytes()).decode("ascii")
-        loader = loader.replace(location, f'return "data:text/javascript;base64,{source}";')
-    return loader
-
-
-def patch_loader(loader):
-    # One engine per page: a cloned response keeps a second, unread WASM stream.
-    original = "new Response(response.clone().body,"
-    updated = "new Response(response.body,"
-    if loader.count(original) != 1:
-        raise ValueError("Review Godot Web WASM stream handling")
-    loader = loader.replace(original, updated)
-    # A failed response stream must reject the consumer instead of leaving it waiting forever.
-    source = "controller.close();\n\t\t\t\t});"
-    if loader.count(source) != 1:
-        raise ValueError("Review Godot Web response stream handling")
-    loader = loader.replace(source, "controller.close();\n\t\t\t\t}).catch(error => controller.error(error));")
-    # This Godot release nests three promises inside doInit without forwarding
-    # their failures. Keep the engine's initialization order and wire up reject.
-    start = loader.index("function doInit(promise)")
-    end = loader.index("preloader.setProgressFunc(", start)
-    init = loader[start:end]
-    closing = re.compile(r"^([ \t]+)\}\);$", re.M)
-    if init.count(".then(") != 3 or len(closing.findall(init)) != 4:
-        raise ValueError("Review Godot Web initialization promises")
-    patched = loader[:start] + closing.sub(r"\1}).catch(reject);", init, count=3) + loader[end:]
-    patched = share_sample_audio_buffer(patched)
-    return patch_webgl_loss(patched)
-
-
-def patch_webgl_loss(loader):
-    # The stock alert() can be suppressed by embedded WebViews and never recovers
-    # the canvas. Hand recovery and reload loop guarding to window.LzqjDiag.
-    alert_call = 'alert("WebGL context lost, please reload the page");'
-    if loader.count(alert_call) != 1:
-        raise ValueError("Check Godot Web WebGL context-loss handler before shipping")
-    return loader.replace(alert_call, "(window.LzqjDiag&&window.LzqjDiag.glLost());")
-
-
-def share_sample_audio_buffer(loader):
-    # AudioBuffer is immutable after Sample registration. Deep-copying it per play
-    # creates native PCM buffers faster than WebKit's GC collects them on iOS.
-    original = "getAudioBuffer(){return this._duplicateAudioBuffer()}"
-    shared = "getAudioBuffer(){return this._audioBuffer}"
-    if loader.count(original) != 1:
-        raise ValueError("Check Godot Web sample AudioBuffer sharing before shipping")
-    return loader.replace(original, shared)
 
 
 def support_script(project):
@@ -291,6 +241,42 @@ def release_version(project):
     if not match or not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]{0,31}", match[1]):
         raise ValueError("Expected a simple application config/version")
     return match[1]
+
+
+def source_state():
+    commit = os.getenv("GITHUB_SHA", "")
+    if not (ROOT / ".git").exists():
+        return {"commit": commit, "dirty": None}
+    if not commit:
+        commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    dirty = bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True).strip())
+    return {"commit": commit, "dirty": dirty}
+
+
+def source_fingerprint(project):
+    digest = hashlib.sha256(b"lzqj-build-input-v1\0")
+    for path in sorted(project.rglob("*")):
+        if not path.is_file() or ".godot" in path.parts or path.suffix == ".import":
+            continue
+        digest.update(path.relative_to(project).as_posix().encode("utf-8") + b"\0")
+        digest.update(path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def make_build_manifest(project, engine_version, page, assets):
+    hashed = {name: {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+              for name, data in assets.items()}
+    pck_name = next(name for name in hashed if name.endswith(".pck"))
+    return {
+        "schema": 1,
+        "version": release_version(project),
+        "engine": engine_version,
+        "source": {**source_state(), "fingerprint": source_fingerprint(project)},
+        "ruleset": ruleset_id(project),
+        "build": hashed[pck_name]["sha256"][:10],
+        "page_sha256": hashlib.sha256(page).hexdigest(),
+        "assets": hashed,
+    }
 
 
 def ruleset_id(project):
@@ -468,7 +454,8 @@ def validate_h5_archive(archive):
     cfg = json.loads(re.search(rb"const GODOT_CONFIG = (.+);", page)[1])
     pack = cfg.get("mainPack") or f"{cfg['executable']}.pck"
     wasm = f"{cfg['executable']}.wasm"
-    expected = [prefix + name for name in ("FONT-LICENSE.txt", "MUSIC-CREDITS.txt", "LICENSE", "LICENSE-ASSETS.md", "NOTICE.md", "GODOT-COPYRIGHT.txt", "PAKO-LICENSE.txt", "index.html", pack, wasm)]
+    expected = [prefix + name for name in (BUILD_MANIFEST, "FONT-LICENSE.txt", "MUSIC-CREDITS.txt", "LICENSE", "LICENSE-ASSETS.md", "NOTICE.md", "GODOT-COPYRIGHT.txt", "PAKO-LICENSE.txt", "index.html", pack, wasm)]
+    expected += [f"{prefix}faction-{index:02d}.pck" for index in range(1, 16)]
     if sorted(archive.namelist()) != sorted(expected) or archive.testzip():
         raise ValueError("Unexpected files or damaged archive")
     legacy = (pack, wasm) == ("index.pck", "index.wasm")
@@ -482,6 +469,13 @@ def validate_h5_archive(archive):
                     raise ValueError(f"Asset hash mismatch: {name}")
         if archive.getinfo(prefix + name).file_size != cfg["fileSizes"].get(name):
             raise ValueError(f"Asset size mismatch: {name}")
+    manifest = json.loads(archive.read(prefix + BUILD_MANIFEST))
+    if manifest.get("schema") != 1 or manifest.get("engine") != EXPECTED_GODOT:
+        raise ValueError("Invalid build manifest")
+    for name, record in manifest.get("assets", {}).items():
+        data = archive.read(prefix + name)
+        if len(data) != record["size"] or hashlib.sha256(data).hexdigest() != record["sha256"]:
+            raise ValueError(f"Manifest asset mismatch: {name}")
     return page
 
 
@@ -500,13 +494,14 @@ def main():
     ap.add_argument("--refresh-font", type=Path, help="Refresh bundled subset from NotoSansSC-VF.ttf")
     ap.add_argument("--report-url", type=report_endpoint, help="Optional public HTTPS endpoint for platform reports")
     ap.add_argument("--output-dir", type=Path, default=OUT, help="Isolated local build directory")
+    ap.add_argument("--max-initial-gzip-bytes", type=int, help="Fail if HTML, WASM and PCK gzip exceeds this budget")
     args = ap.parse_args()
     exe = shutil.which(args.godot)
     if not exe:
         ap.error("Set GODOT or pass --godot with the Godot 4.6 console executable")
     version = subprocess.check_output([exe, "--version"], text=True).strip()
-    if not version.startswith("4.6."):
-        ap.error(f"Expected Godot 4.6, got {version}")
+    if version != EXPECTED_GODOT:
+        ap.error(f"Expected {EXPECTED_GODOT}, got {version}")
     output = args.output_dir.resolve()
     output.mkdir(exist_ok=True, parents=True)
     if output == OUT.resolve(): (OUT.parent / ".gdignore").touch()
@@ -521,7 +516,8 @@ def main():
             if run.returncode or "ERROR:" in run.stderr or "SCRIPT ERROR" in run.stdout:
                 raise RuntimeError(run.stdout + run.stderr)
 
-        for step in [["--import"], ["--export-release", "Web", str(web / "index.html")],
+        for step in [["--import"], ["--script", str(HERE / "pack_factions.gd"), "--", str(web)],
+                     ["--export-release", "Web", str(web / "index.html")],
                      ["--script", str(HERE / "room_assets.gd"), "--", str(web)]]:
             run_step(step)
             # HTTP LAN uses raw PCM from AudioStreamWAV.data. A compressed
@@ -542,7 +538,10 @@ def main():
             "PAKO-LICENSE.txt": (VENDOR / "PAKO-LICENSE.txt").read_bytes(),
             "FONT-LICENSE.txt": (VENDOR / "FONT-LICENSE.txt").read_bytes(),
             "MUSIC-CREDITS.txt": MUSIC_CREDITS.read_bytes(),
+            **{f"faction-{index:02d}.pck": (web / f"faction-{index:02d}.pck").read_bytes() for index in range(1, 16)},
         }
+        manifest = make_build_manifest(project, version, page, assets)
+        assets[BUILD_MANIFEST] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
         tag = hashlib.sha256(page).hexdigest()[:12]
         stem = "project_LZQJ-" + release_version(project) + "-" + tag
         archive = Path(tmp) / (stem + ".zip")
@@ -556,12 +555,16 @@ def main():
             if any(z.read("project_LZQJ/" + name) != data for name, data in assets.items()):
                 raise ValueError("Archive verification failed")
         (output / (stem + ".html")).write_bytes(page)
-        for name in names.values():
+        (output / BUILD_MANIFEST).write_bytes(assets[BUILD_MANIFEST])
+        for name in [*names.values(), *(f"faction-{index:02d}.pck" for index in range(1, 16))]:
             (output / name).write_bytes(assets[name])
         os.replace(archive, output / archive.name)
         write(output / "latest-build.txt", archive.name + "\n")
         print(f"H5 preflight: {h5_size} / {H5_LIMIT} bytes ({h5_size / H5_LIMIT:.1%})")
         print(version, archive.name, (output / archive.name).stat().st_size, "bytes")
+        report = write_performance_report(output, output / archive.name, assets, args.max_initial_gzip_bytes)
+        if not report.get("budget", {}).get("within_budget", True):
+            raise ValueError(f"Initial gzip exceeds budget: {report['initial_gzip_bytes']} bytes")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,84 @@
+name: Setup verified Godot
+description: Install Godot and optionally Web templates with checksum verification and caching
+inputs:
+  version:
+    default: 4.6.2-stable
+  engine-sha256:
+    default: 30e6b6d141f0cd5bebd629ad1d0ef1324e60091bb20662d026b402ba58c59937
+  templates-sha256:
+    default: 942366dc4e27e7686a99da4d3cfb1b8ae8d3eb9444f6d8217eef16245b599ef2
+  web-templates:
+    default: 'false'
+outputs:
+  godot:
+    value: ${{ steps.executable.outputs.godot }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+      id: engine-cache
+      with:
+        path: .cache/godot
+        key: godot-engine-${{ inputs.version }}-${{ inputs.engine-sha256 }}
+    - name: Install verified Godot engine
+      if: steps.engine-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+        GODOT_ENGINE_SHA256: ${{ inputs.engine-sha256 }}
+      run: |
+        mkdir -p .cache/godot
+        curl --fail --location --retry 3 \
+          "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" \
+          --output .cache/godot-engine.zip
+        echo "${GODOT_ENGINE_SHA256}  .cache/godot-engine.zip" | sha256sum --check
+        unzip -q .cache/godot-engine.zip -d .cache/godot
+        rm .cache/godot-engine.zip
+    - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+      if: inputs.web-templates == 'true'
+      id: templates-cache
+      with:
+        path: ${{ github.home }}/.local/share/godot/export_templates/4.6.2.stable
+        key: godot-web-${{ inputs.version }}-${{ inputs.templates-sha256 }}
+    - name: Install verified Web export templates
+      if: inputs.web-templates == 'true' && steps.templates-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+        GODOT_TEMPLATES_SHA256: ${{ inputs.templates-sha256 }}
+      run: |
+        mkdir -p .cache
+        curl --fail --location --retry 3 \
+          "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" \
+          --output .cache/godot-templates.tpz
+        echo "${GODOT_TEMPLATES_SHA256}  .cache/godot-templates.tpz" | sha256sum --check
+        python - <<'PY'
+        from pathlib import Path, PurePosixPath
+        from zipfile import ZipFile
+        target = Path.home() / '.local/share/godot/export_templates'
+        with ZipFile('.cache/godot-templates.tpz') as archive:
+            for name in archive.namelist():
+                if not (name.endswith('/version.txt') or name.endswith('/web_debug.zip') or name.endswith('/web_release.zip')):
+                    continue
+                relative = PurePosixPath(name).relative_to('templates')
+                destination = target.joinpath(*relative.parts)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(archive.read(name))
+        PY
+        rm .cache/godot-templates.tpz
+    - name: Verify installation
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+        WEB_TEMPLATES: ${{ inputs.web-templates }}
+      run: |
+        chmod +x .cache/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+        .cache/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --version
+        if [ "$WEB_TEMPLATES" = true ]; then
+          test -f "$HOME/.local/share/godot/export_templates/4.6.2.stable/web_release.zip"
+        fi
+    - id: executable
+      shell: bash
+      env:
+        GODOT_VERSION: ${{ inputs.version }}
+      run: echo "godot=$PWD/.cache/godot/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_OUTPUT"

@@ -13,19 +13,22 @@ const qr = require('qrcode');
 const dir = path.join(root,'exports/project_LZQJ');
 const file = fs.readFileSync(path.join(dir,'latest-build.txt'),'utf8').trim();
 if (!/^project_LZQJ-(?:[0-9A-Za-z][0-9A-Za-z._-]{0,31}-)?[a-f0-9]{12}\.zip$/.test(file)) throw Error('Invalid build');
-const args = process.argv.slice(2).filter(arg => !['--show', '--test-reports'].includes(arg));
+const testRoute = process.argv.includes('--test-route');
+const args = process.argv.slice(2).filter(arg => !['--show', '--test-reports', '--test-route'].includes(arg));
 const host = args[0] || Object.values(os.networkInterfaces()).flat()
     .find(a=>a.family==='IPv4' && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address))?.address;
 if (!host || !/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|127\.0\.0\.1$)/.test(host))
     throw Error('Pass the private IPv4 address of this computer as the first argument');
 let port = Number(args[1] || 8732);
-const route = '/'+randomBytes(12).toString('hex');
+const route = testRoute && host === '127.0.0.1' ? '/' : '/'+randomBytes(12).toString('hex');
 let url;
 
 const testReports = process.argv.includes('--test-reports');
 const page = Buffer.from(fs.readFileSync(path.join(dir,file.replace('.zip','.html')),'utf8')
     .replace('</head>',()=>'<script>window.LzqjLANReports='+testReports+';window.LzqjLAN='+lanTransport.toString()+'</script></head>'));
 const assets = h5Assets(page.toString('utf8'));
+for (const name of fs.readdirSync(dir).filter(name => /^faction-\d{2}\.pck$/.test(name)))
+    assets['/'+name] = 'application/octet-stream';
 const server = http.createServer((req,res)=>{
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (req.method==='GET' && Object.hasOwn(assets, pathname)) {

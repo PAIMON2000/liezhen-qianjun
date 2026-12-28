@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私密安全报告
+    url: https://github.com/PAIMON2000/liezhen-qianjun/security/advisories/new
+    about: 漏洞、账号、凭据和个人数据问题请勿使用公开 Issue。

@@ -6,6 +6,8 @@ const Pixels = preload("res://src/pixel_units.gd")
 
 const DEFAULT_TEXT_COLOR = preload("res://src/pixel_ui.gd").LIGHT
 const Model = preload("res://src/campaign_model.gd")
+const Geometry = preload("res://src/geometry.gd")
+const UILayout = preload("res://src/ui_layout.gd")
 const BattleReview = preload("res://src/battle_review.gd")
 const OpeningA = preload("res://src/opening_a.gd")
 const ResultA = preload("res://src/result_a.gd")
@@ -23,10 +25,19 @@ var debug_view = preload("res://src/battle_debug.gd").new()
 
 var ribbon = preload("res://src/battle_ribbon.gd").new()
 var _route_detail := ""
-var card_hint := ""
-var card_hint_left := 0.0
-var card_hint_point := Vector2.ZERO
-var card_hint_phase := ""
+var hint = preload("res://src/ui_hint.gd").new()
+var card_hint: String:
+	get: return hint.text
+	set(value): hint.text = value
+var card_hint_left: float:
+	get: return hint.left
+	set(value): hint.left = value
+var card_hint_point: Vector2:
+	get: return hint.point
+	set(value): hint.point = value
+var card_hint_phase: String:
+	get: return hint.phase
+	set(value): hint.phase = value
 static var _fog_texture: GradientTexture2D
 var _contact_shadow: ImageTexture
 
@@ -60,32 +71,16 @@ func panel(g, rect: Rect2, fill: Color, border: Color = Color.TRANSPARENT):
 	g.UI.panel(g, rect, fill, border)
 
 func show_card_hint(g, value: String, local: Vector2, card: Rect2) -> void:
-	card_hint = value
-	card_hint_left = 1.8
-	card_hint_point = Vector2(local.x, card.position.y - 5)
-	card_hint_phase = g.game.phase
-	g.queue_redraw()
+	hint.show_hint(g, value, local, card)
 
 func tick_card_hint(g, delta: float) -> void:
-	if card_hint_left <= 0.0: return
-	if card_hint_phase != g.game.phase or g.dialog != "" or g.settings_open:
-		card_hint_left = 0.0
-	else:
-		card_hint_left = maxf(0.0, card_hint_left - delta)
-	if card_hint_left <= 0.0: g.queue_redraw()
+	hint.tick(g, delta)
 
 func card_hint_box(g) -> Rect2:
-	var bounds: Rect2 = g.UI.content_bounds(g.w, g.h).grow(-3)
-	var width := minf(ceilf(AT.measure(g, card_hint, 14)) + 16, bounds.size.x)
-	var size := Vector2(width, 24)
-	var at := card_hint_point - Vector2(width / 2, size.y)
-	return Rect2(at.clamp(bounds.position, bounds.end - size), size)
+	return hint.box(g)
 
 func draw_card_hint(g) -> void:
-	if card_hint_left <= 0.0 or card_hint_phase != g.game.phase or g.dialog != "" or g.settings_open: return
-	var box := card_hint_box(g)
-	AT.Art.surface(g, g.UI.skin(g), box, "panel")
-	inscription(g, box.position.x + 4, g.UI.text_baseline(box, 14), box.size.x - 8, card_hint, 14, g.WHITE)
+	hint.draw(g)
 
 func button(g, key: String, area: Rect2, title: String, primary = false, enabled = true, size = 15, tab = false, switching = false):
 	if enabled: g.buttons[key] = area
@@ -461,7 +456,7 @@ func _stage(g) -> String:
 	return stage
 
 func battle_score_bounds(g) -> Rect2:
-	return Rect2(g.w / 2 - 182, 0, 364, 60)
+	return UILayout.score_bounds(g.w)
 
 const RIBBON_RIGHT_MARGIN := 6.0
 # Stay below the top-right platform corner (56px) and above the bottom playback buttons (h - 58).
@@ -476,15 +471,7 @@ func battle_ribbon_layout(g) -> Dictionary:
 	if dragging_order(g): return {"menu": AT.menu_box(g)}
 	var draft := deployment_tools(g)
 	if draft and g._dragging_card(): return {"menu": AT.menu_box(g)}
-	var keys := []
-	if draft or not g.battle_tools_folded:
-		if battle_stats_available(g): keys.append("battle_stats")
-		if not g.flow.replaying and (draft or not g.duel): keys.append("book")
-		if draft or g.policies.can_view(g): keys.append("policies")
-		if "chart_open" in g:
-			keys.append("toggle_flags")
-			keys.append("mini_map")
-		keys.append("toggle_marks")
+	var keys = UILayout.ribbon_keys(draft, g.battle_tools_folded, battle_stats_available(g), g.flow.replaying, g.duel, g.policies.can_view(g), "chart_open" in g)
 	var toggle := "tools_unfold" if g.battle_tools_folded else "tools_fold"
 	var edge: float = g.UI.content_bounds(g.w).end.x - RIBBON_RIGHT_MARGIN
 	var bottom: float = g.h - RIBBON_BOTTOM_LIMIT
@@ -1514,19 +1501,10 @@ func boundary(g, a: Vector2,b: Vector2):
 # Each ray ends at the farthest intersection with a living shooter's range.
 # A facing direction clips the outline to the formation's forward sector.
 func range_outline(g, center: Vector2, offsets: PackedVector2Array, reach: float, facing := Vector2.ZERO) -> PackedVector2Array:
+	var world = Geometry.range_outline(center, offsets, reach, facing, g.RANGE_ARC)
 	var ring = PackedVector2Array()
-	var sector = facing.length_squared() > 0
-	var steps = 64 if sector else 128
-	for i in range(steps + 1 if sector else steps):
-		var angle = facing.angle() + (float(i) / steps - 0.5) * g.RANGE_ARC if sector else TAU * i / steps
-		var ray = Vector2.from_angle(angle)
-		var farthest = 0.0
-		for offset in offsets:
-			var side = offset.cross(ray)
-			var chord = reach*reach - side*side
-			if chord >= 0:
-				farthest = maxf(farthest,offset.dot(ray)+sqrt(chord))
-		ring.append(g.project(center + ray*farthest))
+	for point in world:
+		ring.append(g.project(point))
 	return ring
 
 func show_range(g, center: Vector2, offsets: PackedVector2Array, reach: float, side: int, ready = true, facing := Vector2.ZERO, emphasized = true):
@@ -2493,22 +2471,12 @@ func deploy_layout(g, kind: int, side: int, cell: Vector2i, rot: int = 0, densit
 	var sprig: bool = not g.tutorial.lesson and Pixels.unit_row(kind, g.game.factions[side]) >= 0
 	var offsets = g.game.formation_offsets(kind,rot,density,side)
 	var points := PackedVector2Array()
-	var left = INF
-	var right = -INF
-	var top = INF
-	var bottom = -INF
 	for offset in offsets:
-		var p = g.project(center_world + offset * axis_x)
-		points.append(p)
-		left = minf(left,p.x)
-		right = maxf(right,p.x)
-		top = minf(top,p.y)
-		bottom = maxf(bottom,p.y)
+		points.append(g.project(center_world + offset * axis_x))
 	var pad := extent * (0.66 if sprig and Pixels.foot_y(kind) == 46 else 1.0)
-	var soldiers_rect = Rect2(Vector2(left,top)-Vector2.ONE*pad,
-		Vector2(right-left,bottom-top)+Vector2.ONE*pad*2)
-	return {"center":center,"area":Rect2(top_left,span),"grid_area":grid_area,"points":points,"top":top,"bottom":bottom,
-		"sprig":sprig,"soldiers_rect":soldiers_rect,"extent":extent,"cell":cell,"size":size,"rot":rot,"density":density,"id":-1}
+	var bounds = UILayout.soldiers_bounds(points, pad)
+	return {"center":center,"area":Rect2(top_left,span),"grid_area":grid_area,"points":points,"top":bounds.top,"bottom":bounds.bottom,
+		"sprig":sprig,"soldiers_rect":bounds.rect,"extent":extent,"cell":cell,"size":size,"rot":rot,"density":density,"id":-1}
 
 func formation(g, kind: int, side: int, cell: Vector2i, color: Color, pending = false, movable = false):
 	var layout = deploy_layout(g,kind,side,cell)

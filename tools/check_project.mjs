@@ -1,5 +1,6 @@
 // 只读检查。可从任意目录运行 node <工程目录>/tools/check_project.mjs。
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -119,5 +120,9 @@ function scan(folder) {
 
 scan('.');
 if (!existsSync(join(root, report))) error(report, '缺少重播战报基线');
+const dataValidation = spawnSync('python', ['tools/validate_data.py'], { cwd: root, encoding: 'utf8' });
+if (dataValidation.stdout) process.stdout.write(dataValidation.stdout);
+if (dataValidation.stderr) process.stderr.write(dataValidation.stderr);
+if (dataValidation.error || dataValidation.status !== 0) error('tools/validate_data.py', dataValidation.error?.message || '数据校验失败');
 console.log(`项目检查  JSON ${counts.json}，本地链接 ${counts.links}，资源引用 ${counts.resources}，战报校验 ${counts.hashes}，文案文件 ${counts.copy}，错误 ${failures}`);
 if (failures) process.exitCode = 1;

@@ -332,6 +332,7 @@ var factions = [GAUL,GAUL]
 var inks: Array[Color] = []
 var cache = {}
 const Frames = preload("res://src/unit_frames.gd")
+const FactionPacks = preload("res://src/faction_packs.gd")
 var motion = {}
 var actor_poses := {}
 var poses: Array[Texture2D] = []
@@ -349,7 +350,10 @@ func kit(id: int, away: bool) -> Texture2D:
 	if not cache.has(key):
 		# Pixels.new(false) defers the initial matchup, including in Campaign.
 		# Build the compact portrait texture from the eight native idle cells.
-		var atlas := animation(id, away).get_image()
+		var sheet = animation(id, away)
+		if sheet == null:
+			return ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+		var atlas := sheet.get_image()
 		var full := Image.create(4 * Frames.TILE, 2 * Frames.TILE, false, Image.FORMAT_RGBA8)
 		for row in 8:
 			var idle := Frames.region(row, Frames.IDLE, false, 32)
@@ -451,6 +455,16 @@ static func away_colors(strip: Image, id: int) -> void:
 
 func animation(id: int, away: bool) -> Texture2D:
 	var key = Vector2i(id, int(away))
+	if not FactionPacks.is_ready(id):
+		FactionPacks.ensure(id, func(ok):
+			if not ok:
+				push_error("无法加载阵营动作资源 %02d" % id)
+				return
+			motion.erase(key)
+			cache.erase(key)
+			matchup(factions[0], factions[1])
+		)
+		return null
 	if not motion.has(key):
 		# Keep the book and the match responsive without retaining 32 full atlases.
 		if motion.size() >= 4:
@@ -463,6 +477,15 @@ func animation(id: int, away: bool) -> Texture2D:
 	return motion[key]
 
 func matchup(player: int, opponent: int):
+	for id in [player, opponent]:
+		if not FactionPacks.is_ready(id):
+			FactionPacks.ensure(id, func(ok):
+				if not ok:
+					push_error("无法下载阵营资源包 %02d" % id)
+					return
+				matchup(player, opponent)
+			)
+			return
 	factions = [player,opponent]
 	teams.clear()
 	poses.clear()
