@@ -63,7 +63,9 @@ test('two browser contexts create, join, start and resume a LAN room', async ({b
     const guest = await boot(browser, baseURL);
     try {
         await host.page.locator('#canvas').click({position: {x: 242, y: 259}});
-        await host.page.locator('#canvas').click({position: {x: 228, y: 128}});
+        // The third flag is 铜砧佣兵 (faction 01). The second is the built-in default.
+        await host.page.waitForTimeout(300);
+        await host.page.locator('#canvas').click({position: {x: 316, y: 138}});
         await expect.poll(() => host.packs.length, {timeout: 45_000}).toBeGreaterThan(0);
         await host.page.locator('#canvas').click({position: {x: 206, y: 332}});
         await expect(host.page.locator('#create')).toBeVisible();
