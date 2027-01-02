@@ -38,8 +38,8 @@ runs:
       if: inputs.web-templates == 'true'
       id: templates-cache
       with:
-        path: ${{ github.home }}/.local/share/godot/export_templates/4.6.2.stable
-        key: godot-web-${{ inputs.version }}-${{ inputs.templates-sha256 }}
+        path: ~/.local/share/godot/export_templates/4.6.2.stable
+        key: godot-web-nothreads-${{ inputs.version }}-${{ inputs.templates-sha256 }}
     - name: Install verified Web export templates
       if: inputs.web-templates == 'true' && steps.templates-cache.outputs.cache-hit != 'true'
       shell: bash
@@ -53,17 +53,17 @@ runs:
           --output .cache/godot-templates.tpz
         echo "${GODOT_TEMPLATES_SHA256}  .cache/godot-templates.tpz" | sha256sum --check
         python - <<'PY'
-        from pathlib import Path, PurePosixPath
+        from pathlib import Path
         from zipfile import ZipFile
         target = Path.home() / '.local/share/godot/export_templates'
         with ZipFile('.cache/godot-templates.tpz') as archive:
-            for name in archive.namelist():
-                if not (name.endswith('/version.txt') or name.endswith('/web_debug.zip') or name.endswith('/web_release.zip')):
-                    continue
-                relative = PurePosixPath(name).relative_to('templates')
-                destination = target.joinpath(*relative.parts)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(archive.read(name))
+            version = archive.read('templates/version.txt').decode().strip()
+            if version != '4.6.2.stable':
+                raise ValueError(f'Unexpected template version: {version}')
+            directory = target / version
+            directory.mkdir(parents=True, exist_ok=True)
+            for name in ('version.txt', 'web_nothreads_debug.zip', 'web_nothreads_release.zip'):
+                (directory / name).write_bytes(archive.read(f'templates/{name}'))
         PY
         rm .cache/godot-templates.tpz
     - name: Verify installation
@@ -75,7 +75,9 @@ runs:
         chmod +x .cache/godot/Godot_v${GODOT_VERSION}_linux.x86_64
         .cache/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --version
         if [ "$WEB_TEMPLATES" = true ]; then
-          test -f "$HOME/.local/share/godot/export_templates/4.6.2.stable/web_release.zip"
+          for mode in debug release; do
+            test -s "$HOME/.local/share/godot/export_templates/4.6.2.stable/web_nothreads_${mode}.zip"
+          done
         fi
     - id: executable
       shell: bash
