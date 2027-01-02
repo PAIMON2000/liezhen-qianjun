@@ -44,6 +44,8 @@ jobs:
           node-version: 24
       - id: setup-godot
         uses: ./.github/actions/setup-godot
+      - name: Import project resources
+        run: '"${{ steps.setup-godot.outputs.godot }}" --headless --path . --import'
       - name: Run Godot headless tests
         run: node tools/retest.mjs "${{ steps.setup-godot.outputs.godot }}" --headless
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
