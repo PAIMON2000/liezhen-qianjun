@@ -35,6 +35,11 @@ static func _completed(result: int, response_code: int, _headers: PackedStringAr
 		ok = ProjectSettings.load_resource_pack(request.download_file)
 	request.queue_free()
 	_finish(faction, ok)
+	# Idle menus keep their last draw commands until the next input.
+	if ok:
+		var scene = Engine.get_main_loop().current_scene
+		if scene is CanvasItem:
+			scene.queue_redraw()
 
 static func _finish(faction: int, ok: bool) -> void:
 	if ok:
