@@ -21,6 +21,8 @@ static func ensure(faction: int, callback: Callable) -> void:
 	request.request_completed.connect(_completed.bind(faction, request))
 	var url = "res://faction-%02d.pck" % faction
 	if OS.has_feature("web"):
+		# The browser already decodes Content-Encoding, including Pages gzip responses.
+		request.accept_gzip = false
 		url = JavaScriptBridge.eval("new URL('faction-%02d.pck', document.baseURI).href" % faction)
 	var error = request.request(url)
 	if error != OK:

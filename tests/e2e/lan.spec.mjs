@@ -18,7 +18,9 @@ async function boot(browser, baseURL) {
     const packs = [];
     page.on('pageerror', error => errors.push(String(error)));
     page.on('console', message => {
-        if (message.type() === 'error') console.log(`[${test.info().project.name} console] ${message.text()}`);
+        if (message.type() !== 'error') return;
+        console.log(`[${test.info().project.name} console] ${message.text()}`);
+        if (message.text().includes('无法加载阵营动作资源')) errors.push(message.text());
     });
     page.on('response', response => {
         if (response.url().endsWith('.pck')) {

@@ -33,8 +33,13 @@ const server = http.createServer((req,res)=>{
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (req.method==='GET' && Object.hasOwn(assets, pathname)) {
         const name = pathname.slice(1);
-        res.writeHead(200,{'Content-Type':assets[pathname],'Cache-Control':'no-store'});
-        fs.createReadStream(path.join(dir,name)).pipe(res);
+        const headers = {'Content-Type': assets[pathname], 'Cache-Control': 'no-store'};
+        // Exercise Pages-style compression for on-demand packs in browser tests.
+        const compressed = testRoute && name.startsWith('faction-') &&
+            /\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(path.join(dir, name + '.gz'));
+        if (compressed) headers['Content-Encoding'] = 'gzip';
+        res.writeHead(200, headers);
+        fs.createReadStream(path.join(dir, compressed ? name + '.gz' : name)).pipe(res);
         return;
     }
     if (pathname!==route || req.method!=='GET') return res.writeHead(404).end();
